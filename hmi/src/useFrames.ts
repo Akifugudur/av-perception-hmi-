@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from "react";
+import { RosBridge, Status } from "./rosbridge";
+import {
+  CompressedImage,
+  Decision,
+  Frame,
+  TrackedObjectArray,
+  stampKey,
+} from "./types";
+
+const EMPTY: Frame = { imageUrl: null, width: 1600, height: 900, tracks: [], decision: null };
+const BUFFER = 60;
+
+function remember<V>(m: Map<string, V>, k: string, v: V) {
+  m.set(k, v);
+  if (m.size > BUFFER) m.delete(m.keys().next().value as string);
+}
+
+/**
+ * Live frames from rosbridge. Image, tracks and decision arrive as separate
+ * messages; they are joined on header.stamp so boxes are drawn on the exact
+ * image they were computed from. The decision arrives last, so it triggers a render.
+ */
+export function useLiveFrames(url: string, enabled: boolean) {
+  const [frame, setFrame] = useState<Frame>(EMPTY);
+  const [status, setStatus] = useState<Status>("disconnected");
+  const lastDecisionAt = useRef(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const images = new Map<string, string>();
+    const tracks = new Map<string, TrackedObjectArray>();
+    const ros = new RosBridge(url, setStatus);
+
+    ros.subscribe("/CAM_FRONT/image_rect_compressed", "sensor_msgs/msg/CompressedImage",
+      (m: CompressedImage) => {
+        const imageUrl = `data:image/jpeg;base64,${m.data}`;
+        remember(images, stampKey(m.header.stamp), imageUrl);
+        // Pipeline not producing decisions: still show the camera.
+        if (performance.now() - lastDecisionAt.current > 1500) {
+          setFrame((f) => ({ ...f, imageUrl, tracks: [], decision: null }));
+        }
+      });
+    ros.subscribe("/perception/tracks", "av_interfaces/msg/TrackedObjectArray",
+      (m: TrackedObjectArray) => remember(tracks, stampKey(m.header.stamp), m));
+    ros.subscribe("/decision", "av_interfaces/msg/Decision", (d: Decision) => {
+      lastDecisionAt.current = performance.now();
+      const k = stampKey(d.header.stamp);
+      setFrame((f) => ({
+        ...f,
+        imageUrl: images.get(k) ?? f.imageUrl,
+        tracks: tracks.get(k)?.objects ?? [],
+        decision: d,
+      }));
+    });
+    return () => ros.close();
+  }, [url, enabled]);
+
+  return { frame, status };
+}
+
+interface DemoFile {
+  width: number;
+  height: number;
+  fps: number;
+  frames: { tracks: TrackedObjectArray["objects"]; decision: Decision }[];
+}
+
+/** Replays public/demo.json, produced by tools/make_demo_sequence.py from the real core. */
+export function useDemoFrames(enabled: boolean, paused: boolean, startFrame = 0) {
+  const [frame, setFrame] = useState<Frame>(EMPTY);
+  const [demo, setDemo] = useState<DemoFile | null>(null);
+  const idx = useRef(startFrame);
+
+  useEffect(() => {
+    if (!enabled || demo) return;
+    fetch(`${import.meta.env.BASE_URL}demo.json`)
+      .then((r) => r.json())
+      .then(setDemo)
+      .catch((e) => console.error("demo.json", e));
+  }, [enabled, demo]);
+
+  useEffect(() => {
+    if (!enabled || !demo) return;
+    const show = () => {
+      const f = demo.frames[idx.current % demo.frames.length];
+      setFrame({ imageUrl: null, width: demo.width, height: demo.height, tracks: f.tracks,
+                 decision: f.decision });
+    };
+    show(); // render immediately, also when starting paused
+    if (paused) return;
+    const id = window.setInterval(() => {
+      idx.current += 1;
+      show();
+    }, 1000 / demo.fps);
+    return () => window.clearInterval(id);
+  }, [enabled, demo, paused]);
+
+  return frame;
+}

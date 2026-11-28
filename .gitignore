@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# ROS 2 workspace
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Data and models (nuScenes may not be redistributed; weights are downloaded)
+data/
+*.pt
+*.mcap
+
+# HMI
+hmi/node_modules/
+hmi/dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

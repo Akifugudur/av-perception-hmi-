@@ -1,1 +1,169 @@
-# av-perception-hmi-
+# AV Perception + Transparent HMI
+
+[![CI](https://github.com/GITHUB_USER/av-perception-hmi/actions/workflows/ci.yml/badge.svg)](https://github.com/GITHUB_USER/av-perception-hmi/actions/workflows/ci.yml)
+![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB)
+
+A ROS 2 pipeline that detects road users in nuScenes camera data, measures their
+distance with LiDAR, tracks them and decides to **cruise, slow down or brake**. Each
+decision comes with a **probability**. A React HMI then shows what the vehicle sees,
+why it is acting and what it expects to happen next. It does this at the three
+**Situation-Awareness-based Transparency (SAT)** levels.
+
+This is the working prototype for my MSc thesis on transparent HMIs and trust
+calibration in automated driving.
+
+![HMI in demo mode: braking for a crossing pedestrian, SAT level 3](docs/hmi-brake.png)
+
+## What it does
+
+| Stage | Node | Output |
+|---|---|---|
+| Detection | `detector_node`: YOLO11n on `CAM_FRONT` | `vision_msgs/Detection2DArray` |
+| Fusion + tracking | `fusion_tracker_node`: LiDAR → camera projection, nearest-dense-cluster range, IoU tracker, alpha-beta range filter | `av_interfaces/TrackedObjectArray` (range, lateral offset, range rate, **TTC**, existence probability) |
+| Decision | `decision_node`: soft rules → P(cruise / caution / brake) | `av_interfaces/Decision` (action, confidence, reasons, projection) |
+| HMI | React, via rosbridge | SAT 1/2/3 views, toggleable uncertainty display |
+
+```mermaid
+flowchart LR
+  bag[(nuScenes scene<br/>rosbag2 / MCAP)] -->|CompressedImage| det[detector_node<br/>YOLO11n]
+  bag -->|PointCloud2| fus
+  bag -->|CameraInfo, /tf_static| fus
+  det -->|Detection2DArray| fus[fusion_tracker_node<br/>range · tracking · TTC]
+  fus -->|TrackedObjectArray| dec[decision_node<br/>P cruise/caution/brake]
+  dec -->|Decision| rb[rosbridge :9090]
+  fus --> rb
+  bag -->|CompressedImage| rb
+  rb -->|WebSocket JSON| hmi[React HMI :8080]
+```
+
+### Transparency levels in the HMI
+
+| SAT level | Question it answers | Shown |
+|---|---|---|
+| **1: Perception** | *What does it see, what is it doing?* | Boxes and labels, the action (Cruise / Caution / Brake) |
+| **2: Comprehension** | *Why?* | Distance per object, a plain-language list of reasons, probability of each action |
+| **3: Projection** | *What happens next?* | Time to collision, gap after 2 s, bird's-eye view with predicted positions |
+
+![SAT level 2: the vehicle slows for a pedestrian approaching the path and explains why](docs/hmi-caution-sat2.png)
+
+The **Show confidence** switch works independently of the SAT level. It turns on
+the certainty bar with a verbal anchor ("Fairly sure, 84%"), dashed boxes for
+uncertain detections, and box opacity based on existence probability. The SAT level
+and the confidence setting live in the URL (`?sat=2&conf=0`), so every condition of a
+user study has its own reproducible link.
+
+## Quick start
+
+**HMI only, no ROS, no dataset** (about 1 minute):
+
+```bash
+cd hmi && npm install && npm run dev
+# open http://localhost:5173/?demo=1
+```
+
+Demo mode replays `hmi/public/demo.json`. That file is a closed-loop scenario that
+`tools/make_demo_sequence.py` runs through the **real** tracker, confidence and
+decision code. Only the sensor input is simulated, and the simulated car reacts to
+the decisions.
+
+**Full pipeline on real nuScenes data:**
+
+1. Download **nuScenes mini** from [nuscenes.org](https://www.nuscenes.org/nuscenes#download)
+   (free account, non-commercial licence) and extract it to `data/nuscenes/`
+   (so that `data/nuscenes/v1.0-mini/scene.json` exists).
+2. Convert a scene to a ROS 2 bag:
+   ```bash
+   docker compose --profile tools run --rm convert            # scene-0061 by default
+   SCENE=scene-0103 docker compose --profile tools run --rm convert
+   ```
+3. Run it:
+   ```bash
+   docker compose up --build        # HMI: http://localhost:8080
+   ```
+   With an NVIDIA GPU: `DEVICE=0 RATE=1.0 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build`
+
+`RATE` slows the bag down so CPU inference keeps up (default `0.5`). The detector
+always processes the newest frame and drops older ones, so it never falls behind.
+
+## Design decisions
+
+- **Range comes from LiDAR, not from box size.** A 2D box has no distance, and
+  "pedestrian ahead → brake" means nothing without one. I project the LiDAR points
+  into the image and take the *nearest dense cluster* inside the shrunken box. The
+  median of all points would include the background behind a pedestrian, and the
+  minimum would let a single stray point win.
+- **TTC from an alpha-beta filter on range.** It gives a smooth range rate without
+  a full Kalman filter. Time to collision is `range / closing speed`, and it is only
+  defined while the object is closing in.
+- **Soft rules instead of hard thresholds.** Each condition (in path, TTC < 2 s,
+  object exists) is a probability, so uncertain input lowers the confidence instead
+  of flipping the decision. A pedestrian on the lane edge halves the brake
+  probability compared with one in the lane centre (there is a unit test for this).
+- **Confidence has to be calibrated before it is shown.** A YOLO score is not a
+  probability. `core/confidence.py` builds an existence logit and maps it through a
+  Platt calibrator, and the same file has ECE and reliability-curve functions. For a
+  trust-calibration HMI, a displayed "84%" has to mean right 84% of the time.
+- **Tracks coast for 2 frames.** Without this, one missed detection made a crossing
+  pedestrian vanish and the HMI jumped to "Cruise 100%". The demo scenario exposed
+  this bug, and there is now a regression test for it.
+- **A pure-Python core with thin ROS nodes.** All logic is in
+  `av_perception/core` and does not import ROS. It runs in about 0.5 s of unit
+  tests on any machine. The nodes only adapt messages, and they have their own
+  in-process integration tests in a ROS container.
+- **No NaN or Inf in messages.** rosbridge sends JSON, and `Infinity` breaks
+  `JSON.parse`, so "unknown" is encoded as `-1` or `has_range=false`.
+- **The HMI matches frames by timestamp.** Boxes are drawn on the exact image they
+  were computed from, not on whatever image arrived last.
+- **A custom nuScenes → rosbag2 converter.** The existing converters target ROS 1 or
+  write Foxglove protobuf. Mine reads the nuScenes JSON tables directly with
+  `rosbags`, needs neither ROS nor nuscenes-devkit, and has tests on a synthetic
+  dataset.
+- **Known simplifications:** extrinsics are static, ego motion between the LiDAR
+  sweep and the camera exposure (≤ 25 ms) is ignored, there is only the front
+  camera, and the decision is longitudinal only.
+
+## Tests
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pytest                                   # core + converter, no ROS needed
+
+# ROS node integration tests (inside ROS 2 Jazzy):
+cd ros2_ws && colcon build && cd .. && source ros2_ws/install/setup.bash
+python3 -m pytest ros2_ws/src/av_perception/test_ros
+```
+
+CI runs four jobs: core tests, the `colcon build` plus node tests in
+`ros:jazzy-ros-base`, the HMI type-check and build, and `docker compose build`.
+
+## Repository layout
+
+```
+ros2_ws/src/av_interfaces/     TrackedObject, TrackedObjectArray, Decision messages
+ros2_ws/src/av_perception/
+  av_perception/core/          geometry, tracker, confidence, decision (ROS-free)
+  av_perception/nodes/         detector, fusion_tracker, decision nodes
+  launch/pipeline.launch.py    bag playback + nodes + rosbridge
+  test/  test_ros/             unit tests / in-process ROS integration tests
+tools/                         nuScenes → rosbag2 converter, demo-sequence generator
+hmi/                           React + TypeScript HMI (Vite), minimal rosbridge client
+docker/                        ROS image (Jazzy + YOLO)
+```
+
+## Status and roadmap
+
+- [x] Detection → LiDAR range → tracking → TTC → probabilistic decision
+- [x] HMI with SAT 1/2/3 and an uncertainty toggle, demo mode
+- [x] Docker Compose, unit and integration tests, CI
+- [ ] Fit the Platt calibrator on nuScenes annotations (project the GT boxes into the camera, match them to tracks) and report ECE plus a reliability diagram
+- [ ] Demo GIF on real nuScenes footage
+- [ ] Port the tracker node to C++ (rclcpp)
+- [ ] Log HMI interactions for the thesis user study
+
+## Disclaimer and licences
+
+This is a research prototype and not a safety system. Code: MIT. The nuScenes data is
+CC BY-NC-SA 4.0 and is not included. The Docker image installs
+[Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0), so a
+redistributed image is covered by AGPL-3.0.

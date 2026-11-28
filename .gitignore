@@ -17,6 +17,7 @@ data/
 # HMI
 hmi/node_modules/
 hmi/dist/
+*.tsbuildinfo
 
 # Editors / OS
 .vscode/

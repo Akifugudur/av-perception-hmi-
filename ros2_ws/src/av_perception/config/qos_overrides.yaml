@@ -1,0 +1,7 @@
+# Bag playback: re-publish static transforms as transient-local (latched), like a
+# live static_transform_publisher, so late-starting nodes still receive them.
+/tf_static:
+  history: keep_last
+  depth: 1
+  reliability: reliable
+  durability: transient_local

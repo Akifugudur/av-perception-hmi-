@@ -1,0 +1,46 @@
+# docker compose up            -> pipeline on data/bags/$SCENE + HMI on http://localhost:8080
+# docker compose --profile tools run --rm convert   -> nuScenes scene -> data/bags/$SCENE
+# GPU: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+services:
+  ros:
+    build:
+      context: .
+      dockerfile: docker/ros.Dockerfile
+    image: av-perception-hmi/ros:latest
+    volumes:
+      - ./data:/data:ro
+    ports:
+      - "9090:9090" # rosbridge websocket for the HMI
+    command:
+      - ros2
+      - launch
+      - av_perception
+      - pipeline.launch.py
+      - bag:=/data/bags/${SCENE:-scene-0061}
+      - rate:=${RATE:-0.5}
+      - device:=${DEVICE:-cpu}
+      - model:=/models/yolo11n.pt
+
+  hmi:
+    build: ./hmi
+    image: av-perception-hmi/hmi:latest
+    ports:
+      - "8080:80"
+    depends_on:
+      - ros
+
+  convert:
+    profiles: ["tools"]
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./tools:/app/tools:ro
+      - ./requirements-dev.txt:/app/requirements-dev.txt:ro
+      - ./data:/data
+    command:
+      - bash
+      - -c
+      - >-
+        pip install -q --root-user-action=ignore -r requirements-dev.txt &&
+        python tools/nuscenes_to_rosbag2.py --dataroot /data/nuscenes
+        --scene ${SCENE:-scene-0061} --out /data/bags/${SCENE:-scene-0061}

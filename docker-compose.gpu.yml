@@ -1,0 +1,15 @@
+# NVIDIA GPU override (Linux with nvidia-container-toolkit, or Docker Desktop + WSL2):
+#   DEVICE=0 RATE=1.0 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+services:
+  ros:
+    build:
+      args:
+        TORCH_INDEX: https://download.pytorch.org/whl/cu124
+    image: av-perception-hmi/ros:gpu
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

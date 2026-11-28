@@ -1,0 +1,4 @@
+# ROS-free tooling: unit tests for the core and the dataset converter.
+numpy>=1.26,<3
+pytest>=8
+rosbags>=0.10,<0.11

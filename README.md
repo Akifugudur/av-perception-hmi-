@@ -1,6 +1,6 @@
 # AV Perception + Transparent HMI
 
-[![CI](https://github.com/Akifugudur/av-perception-hmi/actions/workflows/ci.yml/badge.svg)](https://github.com/Akifugudur/av-perception-hmi/actions/workflows/ci.yml)
+[![CI](https://github.com/Akifugudur/av-perception-hmi-/actions/workflows/ci.yml/badge.svg)](https://github.com/Akifugudur/av-perception-hmi-/actions/workflows/ci.yml)
 ![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB)
 

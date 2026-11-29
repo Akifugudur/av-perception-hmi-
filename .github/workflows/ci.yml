@@ -15,6 +15,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          # setup-python looks for requirements.txt by default; ours has another name.
+          cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: pytest
 

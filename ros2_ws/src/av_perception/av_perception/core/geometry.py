@@ -60,6 +60,41 @@ def project_points(
     return uv, pts[:, 2], pts
 
 
+class StaticTransformTree:
+    """Minimal static TF tree: ``add`` parent->child transforms, ``lookup`` any pair.
+
+    Stands in for tf2's buffer for the static extrinsics only, so the fusion node does
+    not have to listen to the dynamic /tf (whose timestamps jump back each time a
+    looping bag restarts).
+    """
+
+    def __init__(self) -> None:
+        self._parent: dict[str, tuple[str, np.ndarray]] = {}  # child -> (parent, T_parent_child)
+
+    def add(self, parent: str, child: str, T_parent_child: np.ndarray) -> None:
+        self._parent[child] = (parent, np.asarray(T_parent_child, dtype=float))
+
+    def _to_root(self, frame: str) -> tuple[str, np.ndarray]:
+        T = np.eye(4)
+        seen = set()
+        while frame in self._parent:
+            if frame in seen:
+                raise ValueError(f"cycle in transform tree at {frame!r}")
+            seen.add(frame)
+            parent, T_pc = self._parent[frame]
+            T = T_pc @ T
+            frame = parent
+        return frame, T
+
+    def lookup(self, target: str, source: str) -> Optional[np.ndarray]:
+        """``T_target_source``, or ``None`` if the frames are not connected (yet)."""
+        root_t, T_root_target = self._to_root(target)
+        root_s, T_root_source = self._to_root(source)
+        if root_t != root_s:
+            return None
+        return np.linalg.inv(T_root_target) @ T_root_source
+
+
 @dataclass(frozen=True)
 class RangeEstimate:
     """Distance to an object, measured from LiDAR points inside its image box."""

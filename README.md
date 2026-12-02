@@ -13,7 +13,9 @@ why it is acting and what it expects to happen next. It does this at the three
 This is the working prototype for my MSc thesis on transparent HMIs and trust
 calibration in automated driving.
 
-![HMI in demo mode: braking for a crossing pedestrian, SAT level 3](docs/hmi-brake.png)
+![HMI on real nuScenes data (scene-0061, Singapore): caution for a van just ahead, SAT level 3](docs/hmi-live-nuscenes.png)
+
+*Live pipeline on nuScenes scene-0061. YOLO11n runs on a laptop CPU at about 75–80 ms per frame.*
 
 ## What it does
 
@@ -45,7 +47,9 @@ flowchart LR
 | **2: Comprehension** | *Why?* | Distance per object, a plain-language list of reasons, probability of each action |
 | **3: Projection** | *What happens next?* | Time to collision, gap after 2 s, bird's-eye view with predicted positions |
 
-![SAT level 2: the vehicle slows for a pedestrian approaching the path and explains why](docs/hmi-caution-sat2.png)
+| Demo mode, SAT 3: braking for a crossing pedestrian | Demo mode, SAT 2: slowing down and explaining why |
+|---|---|
+| ![Demo mode, SAT 3](docs/hmi-brake.png) | ![Demo mode, SAT 2](docs/hmi-caution-sat2.png) |
 
 The **Show confidence** switch works independently of the SAT level. It turns on
 the certainty bar with a verbal anchor ("Fairly sure, 84%"), dashed boxes for
@@ -69,13 +73,17 @@ the decisions.
 
 **Full pipeline on real nuScenes data:**
 
-1. Download **nuScenes mini** from [nuscenes.org](https://www.nuscenes.org/nuscenes#download)
-   (free account, non-commercial licence) and extract it to `data/nuscenes/`
-   (so that `data/nuscenes/v1.0-mini/scene.json` exists).
-2. Convert a scene to a ROS 2 bag:
+1. Download **nuScenes mini** (`v1.0-mini.tgz`, about 4 GB) from
+   [nuscenes.org](https://www.nuscenes.org/nuscenes#download). The download section
+   only appears after you sign in with a free account, and the licence is
+   non-commercial. Extract it to `data/nuscenes/`, so that
+   `data/nuscenes/v1.0-mini/scene.json` exists.
+2. Convert a scene to a ROS 2 bag (scene-0061 takes about 5 s and produces 234 MB):
    ```bash
    docker compose --profile tools run --rm convert            # scene-0061 by default
    SCENE=scene-0103 docker compose --profile tools run --rm convert
+   # or without Docker:
+   python tools/nuscenes_to_rosbag2.py --dataroot data/nuscenes --scene scene-0061 --out data/bags/scene-0061
    ```
 3. Run it:
    ```bash
@@ -123,6 +131,23 @@ always processes the newest frame and drops older ones, so it never falls behind
   sweep and the camera exposure (≤ 25 ms) is ignored, there is only the front
   camera, and the decision is longitudinal only.
 
+### What real data broke
+
+The unit tests and the simulated demo passed. The first run on real nuScenes footage
+still found four problems, and each one now has a fix and a test:
+
+| Symptom on scene-0061 | Cause | Fix |
+|---|---|---|
+| Two overlapping boxes on the same van in about 50% of frames | YOLO's NMS runs per class, so the same vehicle came out as both a `car` box and a `truck` box | Class-agnostic NMS in the detector (measured: 36 of 47 frames before, 0 of 126 after) |
+| A vehicle switched track ID when its class flickered | The tracker only matched detections of the same class | Matching within class *groups* (vehicle / two-wheeler / person), with a majority-vote label |
+| No boxes in the HMI even though tracks were published | rosbridge does not keep message order across topics, so a frame's decision could arrive before its tracks | The HMI joins image, tracks and decision on the stamp, whatever order they arrive in |
+| `TF_OLD_DATA` warnings, and stale tracks after each bag loop | Stamps jump back when a looping bag restarts | Read only `/tf_static` (a small static transform tree in the core), and reset the tracker when time goes backwards |
+
+One open issue is not fixed yet. Near 50% the decision flips between Cruise and
+Caution from frame to frame. Smoothing the decision over time would hide that
+flicker, but it would also hide real uncertainty from the driver. Which of the two
+is better for trust calibration is a question for the user study.
+
 ## Tests
 
 ```bash
@@ -156,7 +181,9 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] Detection → LiDAR range → tracking → TTC → probabilistic decision
 - [x] HMI with SAT 1/2/3 and an uncertainty toggle, demo mode
 - [x] Docker Compose, unit and integration tests, CI
+- [x] Runs end to end on real nuScenes data (scene-0061)
 - [ ] Fit the Platt calibrator on nuScenes annotations (project the GT boxes into the camera, match them to tracks) and report ECE plus a reliability diagram
+- [ ] Decision hysteresis versus raw uncertainty (see "What real data broke")
 - [ ] Demo GIF on real nuScenes footage
 - [ ] Port the tracker node to C++ (rclcpp)
 - [ ] Log HMI interactions for the thesis user study

@@ -72,7 +72,7 @@ export default function App() {
       </header>
       <p className="sat-caption">{SAT_INFO[sat]}</p>
       <main className="layout">
-        <CameraView frame={frame} sat={sat} showConfidence={showConfidence} />
+        <CameraView frame={frame} sat={sat} showConfidence={showConfidence} simulated={demo} />
         <DecisionPanel frame={frame} sat={sat} showConfidence={showConfidence} />
       </main>
       {!demo && live.status !== "connected" && (

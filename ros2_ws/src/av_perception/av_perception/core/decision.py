@@ -120,7 +120,7 @@ def assess(obj: ObjectState, cfg: DecisionConfig) -> ObjectAssessment:
 
 
 def _pretty(label: str) -> str:
-    return {"person": "Pedestrian", "bicycle": "Cyclist"}.get(label, label.capitalize())
+    return {"person": "Pedestrian"}.get(label, label.capitalize())
 
 
 def _reasons(action: str, a: Optional[ObjectAssessment], n_no_range: int, cfg: DecisionConfig):

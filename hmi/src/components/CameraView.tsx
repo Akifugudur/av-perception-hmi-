@@ -5,6 +5,8 @@ interface Props {
   frame: Frame;
   sat: SatLevel;
   showConfidence: boolean;
+  /** Demo replay: draw the synthetic road. Live: never fake a camera image. */
+  simulated: boolean;
 }
 
 function labelFor(o: TrackedObject, sat: SatLevel, showConfidence: boolean) {
@@ -39,7 +41,7 @@ function RoadBackdrop({ w, h }: { w: number; h: number }) {
   );
 }
 
-export function CameraView({ frame, sat, showConfidence }: Props) {
+export function CameraView({ frame, sat, showConfidence, simulated }: Props) {
   const { width: w, height: h, decision } = frame;
   const primary = decision?.primary_track_id ?? -1;
   return (
@@ -47,7 +49,7 @@ export function CameraView({ frame, sat, showConfidence }: Props) {
       {frame.imageUrl && <img src={frame.imageUrl} alt="Front camera" />}
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img"
         aria-label={`${frame.tracks.length} tracked objects`}>
-        {!frame.imageUrl && <RoadBackdrop w={w} h={h} />}
+        {simulated && <RoadBackdrop w={w} h={h} />}
         {frame.tracks.map((o) => {
           const [x1, y1, x2, y2] = o.bbox;
           const isPrimary = o.id === primary;
@@ -67,7 +69,8 @@ export function CameraView({ frame, sat, showConfidence }: Props) {
           );
         })}
       </svg>
-      {!frame.imageUrl && <span className="demo-tag">Simulated scene</span>}
+      {simulated && <span className="demo-tag">Simulated scene</span>}
+      {!simulated && !frame.imageUrl && <span className="demo-tag">No camera image</span>}
     </div>
   );
 }

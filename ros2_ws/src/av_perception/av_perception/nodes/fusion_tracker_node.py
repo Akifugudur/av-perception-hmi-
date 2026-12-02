@@ -15,15 +15,16 @@ import message_filters
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.time import Time
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CameraInfo, PointCloud2
 from sensor_msgs_py.point_cloud2 import read_points_numpy
-from tf2_ros import Buffer, TransformException, TransformListener
+from tf2_msgs.msg import TFMessage
 from vision_msgs.msg import Detection2DArray
 
 from av_interfaces.msg import TrackedObject, TrackedObjectArray
 from av_perception.core.confidence import PlattCalibrator, existence_logit
 from av_perception.core.geometry import (
+    StaticTransformTree,
     estimate_box_range,
     make_transform,
     project_points,
@@ -54,8 +55,13 @@ class FusionTrackerNode(Node):
         self.tracker = Tracker(TrackerConfig(min_hits=int(self.get_parameter("min_hits").value)))
         self.K = None
         self.T_cam_lidar = None
-        self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
+        # Only the static extrinsics are needed, so /tf_static is read directly instead of
+        # through a tf2 listener: that would also take the dynamic /tf (ego pose), whose
+        # timestamps jump back every time a looping bag restarts.
+        self.static_tf = StaticTransformTree()
+        latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                             reliability=ReliabilityPolicy.RELIABLE)
+        self.create_subscription(TFMessage, "/tf_static", self.on_tf_static, latched)
 
         self.create_subscription(
             CameraInfo, self.get_parameter("camera_info_topic").value, self.on_camera_info, 10
@@ -71,18 +77,20 @@ class FusionTrackerNode(Node):
     def on_camera_info(self, msg: CameraInfo) -> None:
         self.K = np.array(msg.k, dtype=float).reshape(3, 3)
 
+    def on_tf_static(self, msg: TFMessage) -> None:
+        for tf in msg.transforms:
+            q, t = tf.transform.rotation, tf.transform.translation
+            self.static_tf.add(tf.header.frame_id, tf.child_frame_id,
+                               make_transform(quat_to_rot(q.x, q.y, q.z, q.w), [t.x, t.y, t.z]))
+
     def _extrinsics(self, cam_frame: str, lidar_frame: str):
         if self.T_cam_lidar is None:
-            try:
-                tf = self.tf_buffer.lookup_transform(cam_frame, lidar_frame, Time())
-            except TransformException as e:
-                self.get_logger().warning(f"waiting for TF {lidar_frame}->{cam_frame}: {e}",
-                                          throttle_duration_sec=5.0)
-                return None
-            q, t = tf.transform.rotation, tf.transform.translation
             # Static extrinsics: cached once. Ego motion between the LiDAR sweep and the
             # camera exposure (<=25 ms) is ignored; see README design decisions.
-            self.T_cam_lidar = make_transform(quat_to_rot(q.x, q.y, q.z, q.w), [t.x, t.y, t.z])
+            self.T_cam_lidar = self.static_tf.lookup(cam_frame, lidar_frame)
+            if self.T_cam_lidar is None:
+                self.get_logger().warning(f"waiting for /tf_static {lidar_frame}->{cam_frame}",
+                                          throttle_duration_sec=5.0)
         return self.T_cam_lidar
 
     def on_synced(self, dets: Detection2DArray, cloud: PointCloud2) -> None:

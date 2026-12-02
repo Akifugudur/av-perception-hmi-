@@ -1,16 +1,32 @@
 """SORT-style multi-object tracker with an alpha-beta range filter.
 
-Association is greedy IoU matching per class (good enough at camera frame rate and
-dependency-free). Each track also filters the LiDAR range with an alpha-beta filter,
-which yields the range rate needed for time-to-collision.
+Association is greedy IoU matching within a class *group* (good enough at camera frame
+rate and dependency-free). Each track also filters the LiDAR range with an alpha-beta
+filter, which yields the range rate needed for time-to-collision.
+
+Why groups: on real nuScenes footage YOLO often calls the same van "car" in one frame
+and "truck" in the next. Matching strictly per class spawned a second track on the
+same vehicle, so the HMI drew two overlapping boxes with different ids. Vehicles now
+match each other, and a track's label is the majority vote of its detections.
 """
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 from .geometry import RangeEstimate
+
+LABEL_GROUPS = {
+    "car": "vehicle", "truck": "vehicle", "bus": "vehicle",
+    "motorcycle": "two_wheeler", "bicycle": "two_wheeler",
+    "person": "person",
+}
+
+
+def label_group(label: str) -> str:
+    return LABEL_GROUPS.get(label, label)
 
 
 @dataclass
@@ -49,6 +65,14 @@ class Track:
     range_points: int = 0
     range_updates: int = 0
     _range_t: Optional[float] = field(default=None, repr=False)
+    _label_votes: Counter = field(default_factory=Counter, repr=False)
+
+    def vote_label(self, label: str) -> None:
+        self._label_votes[label] += 1
+        top = max(self._label_votes.values())
+        # Keep the current label on a tie, so the label does not flicker.
+        if self._label_votes[self.label] < top:
+            self.label = self._label_votes.most_common(1)[0][0]
 
     @property
     def age_s(self) -> float:
@@ -75,6 +99,7 @@ class TrackerConfig:
     range_alpha: float = 0.5  # alpha-beta filter gains
     range_beta: float = 0.2
     max_range_rate: float = 30.0  # m/s clamp against association glitches
+    time_jump_reset_s: float = 0.5  # drop all tracks if time goes back by more than this
 
 
 class Tracker:
@@ -82,9 +107,15 @@ class Tracker:
         self.cfg = config or TrackerConfig()
         self.tracks: list[Track] = []
         self._next_id = 1
+        self._last_t: Optional[float] = None
 
     def update(self, detections: Sequence[Detection], t: float) -> list[Track]:
         """Advance the tracker to time ``t`` (seconds). Returns confirmed tracks."""
+        if self._last_t is not None and t < self._last_t - self.cfg.time_jump_reset_s:
+            # Time went backwards (a looping bag restarted): old tracks belong to another
+            # moment and must not be matched with new boxes. IDs keep increasing.
+            self.tracks = []
+        self._last_t = t
         matches, unmatched_dets = self._associate(detections)
         matched_tracks = set()
         for ti, di in matches:
@@ -102,6 +133,7 @@ class Tracker:
                 id=self._next_id, label=d.label, box=d.box, score=d.score, first_t=t, last_t=t
             )
             self._next_id += 1
+            track.vote_label(d.label)
             self._update_range(track, d.range_est, t)
             self.tracks.append(track)
 
@@ -126,7 +158,7 @@ class Tracker:
         pairs = []
         for ti, tr in enumerate(self.tracks):
             for di, d in enumerate(detections):
-                if d.label != tr.label:
+                if label_group(d.label) != label_group(tr.label):
                     continue
                 score = iou(tr.box, d.box)
                 if score >= self.cfg.iou_threshold:
@@ -145,6 +177,7 @@ class Tracker:
     def _update_track(self, tr: Track, d: Detection, t: float) -> None:
         a = self.cfg.score_alpha
         tr.box = d.box
+        tr.vote_label(d.label)
         tr.score = a * d.score + (1 - a) * tr.score
         tr.hits += 1
         tr.misses = 0

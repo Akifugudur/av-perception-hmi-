@@ -25,6 +25,11 @@ class DetectorNode(Node):
         self.declare_parameter("conf_threshold", 0.25)
         self.declare_parameter("device", "")  # "" = auto, "cpu", "0" for first GPU
         self.declare_parameter("only_relevant", True)
+        # Class-agnostic NMS. With YOLO's default per-class NMS, nuScenes vans and
+        # lorries came out as a "car" AND a "truck" box on the same object in the same
+        # frame (measured: ~50% of frames on scene-0061), which the tracker then turned
+        # into two overlapping tracks.
+        self.declare_parameter("agnostic_nms", True)
 
         from ultralytics import YOLO  # imported here: heavy, and not needed to build/test
 
@@ -33,6 +38,7 @@ class DetectorNode(Node):
         self.conf = float(self.get_parameter("conf_threshold").value)
         self.device = self.get_parameter("device").value or None
         self.only_relevant = bool(self.get_parameter("only_relevant").value)
+        self.agnostic_nms = bool(self.get_parameter("agnostic_nms").value)
 
         # Depth 1 + best effort: if inference is slower than the camera, process the
         # newest frame and drop the backlog instead of falling further behind.
@@ -50,7 +56,8 @@ class DetectorNode(Node):
             self.get_logger().warning("could not decode image")
             return
         t0 = time.perf_counter()
-        result = self.model.predict(img, conf=self.conf, device=self.device, verbose=False)[0]
+        result = self.model.predict(img, conf=self.conf, device=self.device,
+                                    agnostic_nms=self.agnostic_nms, verbose=False)[0]
         self._t_sum += time.perf_counter() - t0
         self._n += 1
         if self._n % 50 == 0:

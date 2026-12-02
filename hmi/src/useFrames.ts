@@ -19,7 +19,13 @@ function remember<V>(m: Map<string, V>, k: string, v: V) {
 /**
  * Live frames from rosbridge. Image, tracks and decision arrive as separate
  * messages; they are joined on header.stamp so boxes are drawn on the exact
- * image they were computed from. The decision arrives last, so it triggers a render.
+ * image they were computed from.
+ *
+ * rosbridge does not preserve ordering across topics, so a decision can arrive
+ * before the tracks of the same frame (and the image before or after both). Each
+ * handler therefore stores its message and tries to complete the frame; a frame is
+ * shown once its tracks and decision are both in, and its image is filled in
+ * whenever that arrives.
  */
 export function useLiveFrames(url: string, enabled: boolean) {
   const [frame, setFrame] = useState<Frame>(EMPTY);
@@ -30,28 +36,51 @@ export function useLiveFrames(url: string, enabled: boolean) {
     if (!enabled) return;
     const images = new Map<string, string>();
     const tracks = new Map<string, TrackedObjectArray>();
+    const decisions = new Map<string, Decision>();
+    let shownKey: string | null = null;
+    let latestImage: string | null = null;
     const ros = new RosBridge(url, setStatus);
+
+    const tryShow = (k: string) => {
+      const d = decisions.get(k);
+      const t = tracks.get(k);
+      if (!d || !t) return;
+      shownKey = k;
+      setFrame((f) => ({
+        ...f,
+        imageUrl: images.get(k) ?? latestImage ?? f.imageUrl,
+        tracks: t.objects,
+        decision: d,
+      }));
+    };
 
     ros.subscribe("/CAM_FRONT/image_rect_compressed", "sensor_msgs/msg/CompressedImage",
       (m: CompressedImage) => {
+        const k = stampKey(m.header.stamp);
         const imageUrl = `data:image/jpeg;base64,${m.data}`;
-        remember(images, stampKey(m.header.stamp), imageUrl);
-        // Pipeline not producing decisions: still show the camera.
-        if (performance.now() - lastDecisionAt.current > 1500) {
+        remember(images, k, imageUrl);
+        latestImage = imageUrl;
+        if (k === shownKey) {
+          // The image of the frame on screen arrived after its tracks and decision.
+          setFrame((f) => ({ ...f, imageUrl }));
+        } else if (performance.now() - lastDecisionAt.current > 5000) {
+          // 5 s, not less: large image messages can hold decisions back in rosbridge
+          // for a second or two, and the decision panel must not blink to "waiting".
+          // Pipeline not producing decisions: still show the camera.
           setFrame((f) => ({ ...f, imageUrl, tracks: [], decision: null }));
         }
       });
     ros.subscribe("/perception/tracks", "av_interfaces/msg/TrackedObjectArray",
-      (m: TrackedObjectArray) => remember(tracks, stampKey(m.header.stamp), m));
+      (m: TrackedObjectArray) => {
+        const k = stampKey(m.header.stamp);
+        remember(tracks, k, m);
+        tryShow(k);
+      });
     ros.subscribe("/decision", "av_interfaces/msg/Decision", (d: Decision) => {
       lastDecisionAt.current = performance.now();
       const k = stampKey(d.header.stamp);
-      setFrame((f) => ({
-        ...f,
-        imageUrl: images.get(k) ?? f.imageUrl,
-        tracks: tracks.get(k)?.objects ?? [],
-        decision: d,
-      }));
+      remember(decisions, k, d);
+      tryShow(k);
     });
     return () => ros.close();
   }, [url, enabled]);

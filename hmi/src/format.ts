@@ -2,7 +2,7 @@ import { Action } from "./types";
 
 export const LABELS: Record<string, string> = {
   person: "Pedestrian",
-  bicycle: "Cyclist",
+  bicycle: "Bicycle", // YOLO's class is the bike, ridden or parked
   car: "Car",
   truck: "Truck",
   bus: "Bus",

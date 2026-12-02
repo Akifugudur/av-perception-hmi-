@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from av_perception.core.geometry import (
+    StaticTransformTree,
     estimate_box_range,
     make_transform,
     project_points,
@@ -27,6 +28,20 @@ def test_transform_points_roundtrip():
     pts = np.random.default_rng(0).normal(size=(10, 3))
     back = transform_points(np.linalg.inv(T), transform_points(T, pts))
     np.testing.assert_allclose(back, pts, atol=1e-12)
+
+
+def test_static_tree_sibling_lookup_matches_direct_composition():
+    """nuScenes layout: base_link -> CAM_FRONT and base_link -> LIDAR_TOP."""
+    T_base_cam = make_transform(quat_to_rot(0.5, -0.5, 0.5, -0.5), [1.7, 0.0, 1.5])
+    T_base_lidar = make_transform(quat_to_rot(0, 0, -0.7071, 0.7071), [0.9, 0.0, 1.8])
+    tree = StaticTransformTree()
+    assert tree.lookup("CAM_FRONT", "LIDAR_TOP") is None  # nothing received yet
+    tree.add("base_link", "CAM_FRONT", T_base_cam)
+    assert tree.lookup("CAM_FRONT", "LIDAR_TOP") is None  # not connected yet
+    tree.add("base_link", "LIDAR_TOP", T_base_lidar)
+    T = tree.lookup("CAM_FRONT", "LIDAR_TOP")
+    np.testing.assert_allclose(T, np.linalg.inv(T_base_cam) @ T_base_lidar, atol=1e-12)
+    np.testing.assert_allclose(tree.lookup("LIDAR_TOP", "LIDAR_TOP"), np.eye(4), atol=1e-12)
 
 
 def test_projection_drops_points_behind_camera():

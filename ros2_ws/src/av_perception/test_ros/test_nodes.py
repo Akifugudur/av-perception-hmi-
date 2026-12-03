@@ -3,7 +3,9 @@
 Run:  source ros2_ws/install/setup.bash && pytest ros2_ws/src/av_perception/test_ros
 The detector node is not covered here: it needs YOLO weights and torch.
 """
+import subprocess
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -71,8 +73,25 @@ def test_decision_node_brakes_for_pedestrian(ros):
     assert abs(d.p_cruise + d.p_caution + d.p_brake - 1.0) < 1e-5
 
 
-def test_fusion_tracker_measures_range_from_lidar(ros):
-    node = FusionTrackerNode()
+@pytest.fixture(params=["py", "cpp"])
+def fusion_node(request, ros):
+    """The Python node in-process, or the C++ port (av_perception_cpp) as a process."""
+    if request.param == "py":
+        ros.add_node(FusionTrackerNode())
+        yield
+        return
+    from ament_index_python.packages import PackageNotFoundError, get_package_prefix
+    try:
+        prefix = get_package_prefix("av_perception_cpp")
+    except PackageNotFoundError:
+        pytest.skip("av_perception_cpp is not built")
+    proc = subprocess.Popen([str(Path(prefix) / "lib/av_perception_cpp/fusion_tracker_node")])
+    yield
+    proc.terminate()
+    proc.wait(timeout=10)
+
+
+def test_fusion_tracker_measures_range_from_lidar(ros, fusion_node):
     helper = rclpy.create_node("helper")
     tracks = []
     helper.create_subscription(TrackedObjectArray, "/perception/tracks", tracks.append, 10)
@@ -86,8 +105,7 @@ def test_fusion_tracker_measures_range_from_lidar(ros):
     tf.child_frame_id = "LIDAR_TOP"
     tf.transform.rotation.w = 1.0
     StaticTransformBroadcaster(helper).sendTransform(tf)
-    for n in (node, helper):
-        ros.add_node(n)
+    ros.add_node(helper)
 
     rng = np.random.default_rng(0)
     state = {"k": 0}

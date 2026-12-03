@@ -5,7 +5,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EqualsSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
 
 
@@ -25,7 +25,11 @@ def generate_launch_description():
         DeclareLaunchArgument("device", default_value="", description="'', 'cpu' or '0'"),
         DeclareLaunchArgument("calibration_file", default_value=calibration,
                               description="Platt calibrator JSON; '' = uncalibrated"),
+        DeclareLaunchArgument("tracker", default_value="cpp",
+                              description="fusion/tracker node: 'cpp' (rclcpp) or 'py' (rclpy)"),
     ]
+    tracker = LaunchConfiguration("tracker")
+    tracker_params = [{"calibration_file": LaunchConfiguration("calibration_file")}]
 
     bag = ExecuteProcess(
         cmd=["ros2", "bag", "play", LaunchConfiguration("bag"), "--loop",
@@ -39,8 +43,11 @@ def generate_launch_description():
         Node(package="av_perception", executable="detector_node", output="screen",
              parameters=[{"model": LaunchConfiguration("model"),
                           "device": LaunchConfiguration("device")}]),
+        # Same topics, parameters and output; test_ros/test_cpp_parity.py checks the cores agree.
+        Node(package="av_perception_cpp", executable="fusion_tracker_node", output="screen",
+             parameters=tracker_params, condition=IfCondition(EqualsSubstitution(tracker, "cpp"))),
         Node(package="av_perception", executable="fusion_tracker_node", output="screen",
-             parameters=[{"calibration_file": LaunchConfiguration("calibration_file")}]),
+             parameters=tracker_params, condition=IfCondition(EqualsSubstitution(tracker, "py"))),
         Node(package="av_perception", executable="decision_node", output="screen"),
         Node(package="rosbridge_server", executable="rosbridge_websocket", output="screen",
              parameters=[{"port": 9090}]),

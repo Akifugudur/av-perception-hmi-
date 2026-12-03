@@ -13,9 +13,12 @@ why it is acting and what it expects to happen next. It does this at the three
 This is the working prototype for my MSc thesis on transparent HMIs and trust
 calibration in automated driving.
 
-![HMI on real nuScenes data (scene-0061, Singapore): caution for a van just ahead, SAT level 3](docs/hmi-live-nuscenes.png)
+![HMI replaying nuScenes scene-0553 (Boston): cruise at a red light, caution and brake while pedestrians cross ahead, then easing off back to cruise, SAT level 3](docs/hmi-replay-nuscenes.gif)
 
-*Live pipeline on nuScenes scene-0061. YOLO11n runs on a laptop CPU at about 75–80 ms per frame.*
+*nuScenes scene-0553, 13 s at half frame rate: waiting at a crosswalk while people
+cross. Real camera, LiDAR and YOLO11n detections, run through the same tracker,
+calibrated confidence, decision and 1 s alert hold as the ROS nodes. Note the
+"Easing off · now cruise" line when the last pedestrian has left the path.*
 
 ## What it does
 
@@ -93,6 +96,25 @@ the decisions.
 
 `RATE` slows the bag down so CPU inference keeps up (default `0.5`). The detector
 always processes the newest frame and drops older ones, so it never falls behind.
+
+![HMI on real nuScenes data (scene-0061, Singapore): caution for a van just ahead, SAT level 3](docs/hmi-live-nuscenes.png)
+
+*Live pipeline on nuScenes scene-0061. YOLO11n runs on a laptop CPU at about 75–80 ms per frame.*
+
+**Replay a recorded scene in the HMI, frame-exact** (how the GIF above is made). Live
+playback drops frames on a CPU; a replay shows every camera frame with the result the
+pipeline computes for it, and can be paused on any frame (`&frame=150&pause`):
+
+```bash
+docker compose --profile tools run --rm calibrate   # runs YOLO once, caches the detections
+python tools/make_replay_sequence.py --dataroot data/nuscenes --summary   # actions per scene
+python tools/make_replay_sequence.py --dataroot data/nuscenes --scene scene-0553
+# open http://localhost:5173/?demo=replay/scene-0553.json
+python tools/record_hmi_gif.py --url "http://localhost:5173/?demo=replay/scene-0553.json&sat=3"     --frames 84 237 --step 2 --fps 6 --width 800 --out docs/hmi-replay-nuscenes.gif   # Chrome + ffmpeg
+```
+
+The replay (images included) is written to `hmi/public/replay/`, which git ignores:
+the nuScenes licence does not allow redistributing the dataset.
 
 ## Design decisions
 
@@ -235,7 +257,7 @@ ros2_ws/src/av_perception/
   av_perception/nodes/         detector, fusion_tracker, decision nodes
   launch/pipeline.launch.py    bag playback + nodes + rosbridge
   test/  test_ros/             unit tests / in-process ROS integration tests
-tools/                         nuScenes → rosbag2 converter, existence calibration, demo generator
+tools/                         nuScenes → rosbag2 converter, existence calibration, demo/replay generators, GIF recorder
 hmi/                           React + TypeScript HMI (Vite), minimal rosbridge client
 docker/                        ROS image (Jazzy + YOLO)
 ```
@@ -246,11 +268,11 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] HMI with SAT 1/2/3 and an uncertainty toggle, demo mode
 - [x] Docker Compose, unit and integration tests, CI
 - [x] Runs end to end on real nuScenes data (scene-0061)
+- [x] Frame-exact replay of recorded scenes in the HMI, demo GIF on real footage
 - [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
 - [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
 - [x] Asymmetric decision hysteresis: short alerts −92%, zero added delay to escalation
 - [ ] User study: hold vs. raw (`?hold=0`) for trust calibration
-- [ ] Demo GIF on real nuScenes footage
 - [ ] Port the tracker node to C++ (rclcpp)
 - [ ] Log HMI interactions for the thesis user study
 

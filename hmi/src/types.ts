@@ -61,6 +61,7 @@ export interface Frame {
   height: number;
   tracks: TrackedObject[];
   decision: Decision | null;
+  caption?: string; // where a replayed frame comes from, e.g. "nuScenes scene-0553 replay"
 }
 
 export type SatLevel = 1 | 2 | 3;

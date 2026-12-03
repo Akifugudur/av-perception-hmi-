@@ -17,6 +17,8 @@ data/
 # HMI
 hmi/node_modules/
 hmi/dist/
+# nuScenes replays with camera images (tools/make_replay_sequence.py)
+hmi/public/replay/
 *.tsbuildinfo
 
 # Editors / OS

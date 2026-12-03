@@ -92,29 +92,41 @@ interface DemoFile {
   width: number;
   height: number;
   fps: number;
-  frames: { tracks: TrackedObjectArray["objects"]; decision: Decision }[];
+  source?: string;
+  // image: camera frame path relative to the HMI base URL (recorded replays only)
+  frames: { tracks: TrackedObjectArray["objects"]; decision: Decision; image?: string }[];
 }
 
-/** Replays public/demo.json, produced by tools/make_demo_sequence.py from the real core. */
-export function useDemoFrames(enabled: boolean, paused: boolean, startFrame = 0) {
+const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+
+/**
+ * Replays a demo file from public/: demo.json (simulated, tools/make_demo_sequence.py)
+ * or a recorded nuScenes scene (tools/make_replay_sequence.py). Both come from the
+ * real core. ``file`` null = disabled.
+ */
+export function useDemoFrames(file: string | null, paused: boolean, startFrame = 0) {
+  const enabled = file !== null;
   const [frame, setFrame] = useState<Frame>(EMPTY);
   const [demo, setDemo] = useState<DemoFile | null>(null);
   const idx = useRef(startFrame);
 
   useEffect(() => {
     if (!enabled || demo) return;
-    fetch(`${import.meta.env.BASE_URL}demo.json`)
+    fetch(asset(file))
       .then((r) => r.json())
       .then(setDemo)
-      .catch((e) => console.error("demo.json", e));
-  }, [enabled, demo]);
+      .catch((e) => console.error(file, e));
+  }, [file, enabled, demo]);
 
   useEffect(() => {
     if (!enabled || !demo) return;
     const show = () => {
-      const f = demo.frames[idx.current % demo.frames.length];
-      setFrame({ imageUrl: null, width: demo.width, height: demo.height, tracks: f.tracks,
-                 decision: f.decision });
+      const n = demo.frames.length;
+      const f = demo.frames[idx.current % n];
+      const next = demo.frames[(idx.current + 1) % n].image;
+      if (next) new Image().src = asset(next); // preload, so playback does not blank
+      setFrame({ imageUrl: f.image ? asset(f.image) : null, width: demo.width, height: demo.height,
+                 tracks: f.tracks, decision: f.decision, caption: demo.source });
     };
     show(); // render immediately, also when starting paused
     if (paused) return;

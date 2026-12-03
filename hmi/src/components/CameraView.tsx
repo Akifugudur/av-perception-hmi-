@@ -70,6 +70,7 @@ export function CameraView({ frame, sat, showConfidence, simulated }: Props) {
         })}
       </svg>
       {simulated && <span className="demo-tag">Simulated scene</span>}
+      {!simulated && frame.caption && <span className="demo-tag">{frame.caption}</span>}
       {!simulated && !frame.imageUrl && <span className="demo-tag">No camera image</span>}
     </div>
   );

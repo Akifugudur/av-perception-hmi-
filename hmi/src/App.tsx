@@ -21,6 +21,17 @@ function rawDecision(d: Decision): Decision {
   return { ...d, action, confidence: d[P_OF[action]] };
 }
 
+/**
+ * ?demo or ?demo=1 replays the simulated demo.json; ?demo=replay/scene-0553.json a
+ * recorded nuScenes scene (tools/make_replay_sequence.py). Only plain relative paths
+ * to .json files under public/ are accepted.
+ */
+function readDemoFile(): string {
+  const v = params.get("demo");
+  return v && /^[\w-]+(\/[\w-]+)*\.json$/.test(v) ? v : "demo.json";
+}
+const DEMO_FILE = readDemoFile();
+
 function readSat(): SatLevel {
   const v = Number(params.get("sat"));
   return v === 1 || v === 2 || v === 3 ? v : 3;
@@ -37,7 +48,7 @@ export default function App() {
   const [paused, setPaused] = useState(params.has("pause"));
 
   const live = useLiveFrames(ROSBRIDGE_URL, !demo);
-  const demoFrame = useDemoFrames(demo, paused, Number(params.get("frame")) || 0);
+  const demoFrame = useDemoFrames(demo ? DEMO_FILE : null, paused, Number(params.get("frame")) || 0);
   const source: Frame = demo ? demoFrame : live.frame;
   const frame = hold || !source.decision ? source : { ...source, decision: rawDecision(source.decision) };
 
@@ -47,7 +58,7 @@ export default function App() {
     p.set("sat", String(sat));
     p.set("conf", showConfidence ? "1" : "0");
     p.set("hold", hold ? "1" : "0");
-    if (demo) p.set("demo", "1");
+    if (demo) p.set("demo", DEMO_FILE === "demo.json" ? "1" : DEMO_FILE);
     else p.delete("demo");
     window.history.replaceState(null, "", `?${p.toString()}`);
   }, [sat, showConfidence, hold, demo]);
@@ -89,7 +100,7 @@ export default function App() {
       </header>
       <p className="sat-caption">{SAT_INFO[sat]}</p>
       <main className="layout">
-        <CameraView frame={frame} sat={sat} showConfidence={showConfidence} simulated={demo} />
+        <CameraView frame={frame} sat={sat} showConfidence={showConfidence} simulated={demo && !frame.imageUrl} />
         <DecisionPanel frame={frame} sat={sat} showConfidence={showConfidence} />
       </main>
       {!demo && live.status !== "connected" && (

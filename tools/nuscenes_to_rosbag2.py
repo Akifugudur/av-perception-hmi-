@@ -21,8 +21,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from rosbags.rosbag2 import StoragePlugin, Writer
-from rosbags.typesys import Stores, get_typestore
 
 CAMERA = "CAM_FRONT"
 LIDAR = "LIDAR_TOP"
@@ -71,6 +69,10 @@ class NuScenesLite:
 
 class Msgs:
     def __init__(self) -> None:
+        # rosbags is imported lazily: NuScenesLite is also used by
+        # calibrate_existence.py inside the ROS image, which does not ship rosbags.
+        from rosbags.typesys import Stores, get_typestore
+
         self.ts = get_typestore(Stores.ROS2_JAZZY)
         self.T = self.ts.types
 
@@ -132,6 +134,8 @@ def read_lidar_bin(path: Path) -> np.ndarray:
 
 
 def convert(dataroot, scene: str, out: Path, version: str = "v1.0-mini", limit: int = 0) -> dict:
+    from rosbags.rosbag2 import StoragePlugin, Writer
+
     ns = NuScenesLite(dataroot, version)
     rows = ns.scene_sample_data(scene)
     if limit:

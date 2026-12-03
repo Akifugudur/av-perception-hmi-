@@ -58,3 +58,13 @@ def test_platt_save_load(tmp_path):
     c = PlattCalibrator(a=0.7, b=-0.2)
     c.save(tmp_path / "c.json")
     assert PlattCalibrator.load(tmp_path / "c.json") == c
+
+
+def test_platt_fit_converges_from_far_off_start():
+    """Regression: plain Newton diverged (a ~ 1e6) on logits that are 3x overconfident."""
+    rng = np.random.default_rng(0)
+    true_z = rng.normal(0.5, 1.5, 1500)
+    y = (rng.random(1500) < 1 / (1 + np.exp(-true_z))).astype(int)
+    cal = PlattCalibrator().fit(3 * true_z, y)
+    assert cal.a == pytest.approx(1 / 3, abs=0.05)
+    assert abs(cal.b) < 0.2

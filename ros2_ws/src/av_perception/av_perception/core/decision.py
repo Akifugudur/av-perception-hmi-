@@ -187,3 +187,52 @@ def decide(objects: Sequence[ObjectState], cfg: Optional[DecisionConfig] = None)
         predicted_range_m=predicted,
         assessments=assessments,
     )
+
+
+# --- temporal stabilisation ----------------------------------------------------------
+
+SEVERITY = {CRUISE: 0, CAUTION: 1, BRAKE: 2}
+
+
+@dataclass
+class StabilizerConfig:
+    # A lower alert level is only shown once the raw decision has stayed below the
+    # current one for this long. 0 disables stabilisation (raw argmax every frame).
+    hold_s: float = 1.0
+    time_jump_reset_s: float = 0.5
+
+
+class DecisionStabilizer:
+    """Asymmetric hysteresis on the action shown to the driver.
+
+    Measured on nuScenes, the raw argmax flips between CRUISE and CAUTION several
+    times per minute whenever P(caution) hovers around 50%. Symmetric smoothing would
+    remove that flicker but would also delay a BRAKE, which is not acceptable. So:
+
+    - escalation (CRUISE -> CAUTION -> BRAKE) is shown immediately, never delayed;
+    - de-escalation waits until the raw decision has been lower for ``hold_s``.
+
+    Only the label is held. The probabilities are not smoothed, so the HMI still
+    shows the real uncertainty ("Caution, 38%" while the hold is active).
+    """
+
+    def __init__(self, config: Optional[StabilizerConfig] = None) -> None:
+        self.cfg = config or StabilizerConfig()
+        self.shown: Optional[str] = None
+        self._lower_since: Optional[float] = None
+        self._last_t: Optional[float] = None
+
+    def update(self, raw_action: str, t: float) -> str:
+        if self._last_t is not None and t < self._last_t - self.cfg.time_jump_reset_s:
+            self.shown = None  # looping bag restarted
+        self._last_t = t
+        if self.shown is None or self.cfg.hold_s <= 0 or SEVERITY[raw_action] >= SEVERITY[self.shown]:
+            self.shown = raw_action
+            self._lower_since = None
+            return self.shown
+        if self._lower_since is None:
+            self._lower_since = t
+        if t - self._lower_since >= self.cfg.hold_s:
+            self.shown = raw_action
+            self._lower_since = None
+        return self.shown

@@ -70,3 +70,38 @@ def test_irrelevant_and_unmeasured_objects():
     ])
     assert d.action == CRUISE
     assert any("without distance" in r for r in d.reasons)
+
+
+# --- stabiliser ------------------------------------------------------------------------
+
+from av_perception.core.decision import DecisionStabilizer, StabilizerConfig  # noqa: E402
+
+
+def run(seq, hold_s=1.0, dt=0.1):
+    st = DecisionStabilizer(StabilizerConfig(hold_s=hold_s))
+    return [st.update(a, k * dt) for k, a in enumerate(seq)]
+
+
+def test_escalation_is_never_delayed():
+    seq = ["CRUISE", "CAUTION", "BRAKE", "CRUISE", "BRAKE"]
+    out = run(seq)
+    assert out[1] == "CAUTION" and out[2] == "BRAKE" and out[4] == "BRAKE"
+
+
+def test_flicker_is_held_but_a_lasting_drop_goes_through():
+    seq = ["CAUTION", "CRUISE", "CAUTION", "CRUISE", "CRUISE"] + ["CRUISE"] * 12
+    out = run(seq, hold_s=1.0)
+    assert out[:5] == ["CAUTION"] * 5  # short dips are not shown
+    # raw has been CRUISE since t=0.3, so the hold ends at t=1.3 (frame 13)
+    assert out[12] == "CAUTION" and out[13] == "CRUISE"
+
+
+def test_hold_zero_is_raw():
+    seq = ["CAUTION", "CRUISE", "CAUTION", "BRAKE", "CRUISE"]
+    assert run(seq, hold_s=0) == seq
+
+
+def test_stabilizer_resets_on_time_jump():
+    st = DecisionStabilizer()
+    st.update("BRAKE", 100.0)
+    assert st.update("CRUISE", 81.0) == "CRUISE"

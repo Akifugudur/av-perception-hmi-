@@ -34,7 +34,8 @@ export type Action = "CRUISE" | "CAUTION" | "BRAKE";
 
 export interface Decision {
   header: Header;
-  action: Action;
+  action: Action; // stabilised: what the HMI shows by default
+  raw_action?: Action; // this frame's argmax alone (absent in old recordings)
   confidence: number;
   p_cruise: number;
   p_caution: number;

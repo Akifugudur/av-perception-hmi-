@@ -223,12 +223,14 @@ class Sample:
     y: int
 
 
-def replay_scene(ns: NuScenesLite, gt: GroundTruth, scene: str, frames: list[dict]) -> list[Sample]:
-    """Run fusion + tracker over a scene exactly like the ROS node; label key frames."""
+def replay_tracks(ns: NuScenesLite, scene: str, frames: list[dict]):
+    """Run fusion + tracker over a scene exactly like the ROS node.
+
+    Yields ``(camera sample_data, K, reported tracks)`` for every camera frame.
+    """
     lidar = [sd for sd in ns.scene_sample_data(scene, channels=(LIDAR,))]
     lidar_t = np.array([sd["timestamp"] for sd in lidar])
     tracker = Tracker()
-    samples: list[Sample] = []
     T_cam_lidar = K = None
     for f in frames:
         sd = ns.get("sample_data", f["token"])
@@ -245,7 +247,13 @@ def replay_scene(ns: NuScenesLite, gt: GroundTruth, scene: str, frames: list[dic
         dets = [Detection(box=tuple(d[:4]), label=d[5], score=d[4],
                           range_est=estimate_box_range(uv, xyz, d[:4]))
                 for d in f["dets"]]
-        tracks = tracker.update(dets, sd["timestamp"] * 1e-6)
+        yield sd, K, tracker.update(dets, sd["timestamp"] * 1e-6)
+
+
+def replay_scene(ns: NuScenesLite, gt: GroundTruth, scene: str, frames: list[dict]) -> list[Sample]:
+    """Replay a scene and label every reported track at the annotated key frames."""
+    samples: list[Sample] = []
+    for sd, K, tracks in replay_tracks(ns, scene, frames):
         if not sd["is_key_frame"] or not tracks:
             continue
         gt_boxes, gt_groups = gt.boxes(sd, K)

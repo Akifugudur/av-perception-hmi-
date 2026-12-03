@@ -43,6 +43,9 @@ export function DecisionPanel({ frame, sat, showConfidence }: Props) {
   }
   const color = actionVar(d.action);
   const text = ACTION_TEXT[d.action];
+  // The alert level is being held although this frame alone says less (hysteresis).
+  // Say so, otherwise "Brake" next to "Very unsure 5%" reads as a contradiction.
+  const held = d.raw_action !== undefined && d.raw_action !== d.action;
 
   return (
     <aside className="panel">
@@ -52,7 +55,9 @@ export function DecisionPanel({ frame, sat, showConfidence }: Props) {
           <ActionIcon action={d.action} />
           <div>
             <div className="action-title">{text.title}</div>
-            <div className="action-sub">{text.sub}</div>
+            <div className="action-sub">
+              {held ? `Easing off · now ${ACTION_TEXT[d.raw_action!].title.toLowerCase()}` : text.sub}
+            </div>
           </div>
         </div>
         {showConfidence && (

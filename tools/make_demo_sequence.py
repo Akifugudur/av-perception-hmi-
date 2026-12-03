@@ -23,7 +23,14 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ros2_ws/src/av_perception"))
 
 from av_perception.core.confidence import PlattCalibrator, existence_logit  # noqa: E402
-from av_perception.core.decision import BRAKE, CAUTION, DecisionConfig, ObjectState, decide  # noqa: E402
+from av_perception.core.decision import (  # noqa: E402
+    BRAKE,
+    CAUTION,
+    DecisionConfig,
+    DecisionStabilizer,
+    ObjectState,
+    decide,
+)
 from av_perception.core.geometry import RangeEstimate  # noqa: E402
 from av_perception.core.tracker import Detection, Tracker  # noqa: E402
 
@@ -51,6 +58,7 @@ def simulate(seconds: float = 16.0, fps: int = 10, seed: int = 7) -> dict:
     tracker = Tracker()
     cal = PlattCalibrator()
     cfg = DecisionConfig()
+    stabilizer = DecisionStabilizer()
 
     v_ego, v_max = 10.0, 10.0
     # World objects: range/lateral relative to the ego camera.
@@ -108,13 +116,15 @@ def simulate(seconds: float = 16.0, fps: int = 10, seed: int = 7) -> dict:
                 "hits": tr.hits,
             })
         d = decide(states, cfg)
-        action = d.action
+        action = stabilizer.update(d.action, t)  # the simulated car follows the held action
+        probs = {"CRUISE": d.p_cruise, "CAUTION": d.p_caution, "BRAKE": d.p_brake}
         stamp = {"sec": int(t), "nanosec": int(round((t - int(t)) * 1e9))}
         header = {"stamp": stamp, "frame_id": "CAM_FRONT"}
         frames.append({
             "tracks": track_msgs,
             "decision": {
-                "header": header, "action": d.action, "confidence": round(d.confidence, 3),
+                "header": header, "action": action, "raw_action": d.action,
+                "confidence": round(probs[action], 3),
                 "p_cruise": round(d.p_cruise, 3), "p_caution": round(d.p_caution, 3),
                 "p_brake": round(d.p_brake, 3),
                 "primary_track_id": d.primary.id if d.primary else -1,
@@ -139,6 +149,8 @@ def main() -> int:
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(json.dumps(seq, separators=(",", ":")))
     actions = [f["decision"]["action"] for f in seq["frames"]]
+    raw = [f["decision"]["raw_action"] for f in seq["frames"]]
+    print(f"  {sum(a != r for a, r in zip(actions, raw))} frames held above the raw action")
     print(f"wrote {a.out} ({len(actions)} frames)")
     for name in ("CRUISE", "CAUTION", "BRAKE"):
         print(f"  {name:8s} {actions.count(name):4d} frames")

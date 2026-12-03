@@ -110,7 +110,8 @@ always processes the newest frame and drops older ones, so it never falls behind
   probability compared with one in the lane centre (there is a unit test for this).
 - **Confidence has to be calibrated before it is shown.** A YOLO score is not a
   probability. `core/confidence.py` builds an existence logit and maps it through a
-  Platt calibrator, and the same file has ECE and reliability-curve functions. For a
+  Platt calibrator fitted on nuScenes ground truth (see
+  [Is the shown confidence right?](#is-the-shown-confidence-right)). For a
   trust-calibration HMI, a displayed "84%" has to mean right 84% of the time.
 - **Tracks coast for 2 frames.** Without this, one missed detection made a crossing
   pedestrian vanish and the HMI jumped to "Cruise 100%". The demo scenario exposed
@@ -143,6 +144,48 @@ still found four problems, and each one now has a fix and a test:
 | No boxes in the HMI even though tracks were published | rosbridge does not keep message order across topics, so a frame's decision could arrive before its tracks | The HMI joins image, tracks and decision on the stamp, whatever order they arrive in |
 | `TF_OLD_DATA` warnings, and stale tracks after each bag loop | Stamps jump back when a looping bag restarts | Read only `/tf_static` (a small static transform tree in the core), and reset the tracker when time goes backwards |
 
+### Is the shown confidence right?
+
+The HMI's certainty number is the track's existence probability. To check whether
+it means what it says, `tools/calibrate_existence.py` runs YOLO and the real fusion
+and tracker code over all 10 nuScenes mini scenes (2,342 frames). It then labels
+every reported track at the annotated key frames. A track counts as a real object
+if its box matches a ground-truth box projected into the camera (IoU ≥ 0.5,
+compatible class, one-to-one, so a duplicate box counts as not real). This gives
+2,198 labelled tracks, 62% of them real. All numbers below come from
+**leave-one-scene-out** cross-validation, so each scene is scored by a calibrator
+that never saw it.
+
+| Shown confidence | ECE ↓ | Brier ↓ | Log-loss ↓ |
+|---|---|---|---|
+| YOLO score as is | 0.073 | 0.198 | 0.580 |
+| Existence logit, uncalibrated (what the HMI showed before) | 0.102 | 0.185 | 0.569 |
+| **Platt-calibrated existence** | **0.021** | **0.177** | **0.534** |
+
+<img src="docs/reliability.svg" alt="Reliability diagram: the uncalibrated existence probability is overconfident, the Platt-calibrated one follows the diagonal" width="420">
+
+The hand-tuned existence logit ranks tracks better than the raw YOLO score (lower
+Brier score), but it was **overconfident**. Of the tracks it called about 85% certain,
+only about 73% were real. Platt scaling (`p = σ(0.76·z − 0.45)`) fixes the
+calibration without changing the ranking. The fitted calibrator is in
+`config/existence_platt.json`, and the pipeline loads it by default.
+
+```bash
+docker compose --profile tools run --rm calibrate   # about 5 min on a laptop CPU
+```
+
+Writing this tool also found a bug: the Platt fit (plain Newton) diverged when the
+starting point was far off, and the old unit test had not covered that case. It now
+uses a line search, and there is a regression test for it.
+
+Limits: nuScenes mini is small (10 scenes, Boston and Singapore). Matching boxes in
+the image plane counts a correct detection of a heavily occluded object as not
+real, because its full projected box is much larger than the visible part. The
+calibrator also covers whether an object exists, not whether its distance is
+correct.
+
+### Open issue
+
 One open issue is not fixed yet. Near 50% the decision flips between Cruise and
 Caution from frame to frame. Smoothing the decision over time would hide that
 flicker, but it would also hide real uncertainty from the driver. Which of the two
@@ -171,7 +214,7 @@ ros2_ws/src/av_perception/
   av_perception/nodes/         detector, fusion_tracker, decision nodes
   launch/pipeline.launch.py    bag playback + nodes + rosbridge
   test/  test_ros/             unit tests / in-process ROS integration tests
-tools/                         nuScenes → rosbag2 converter, demo-sequence generator
+tools/                         nuScenes → rosbag2 converter, existence calibration, demo generator
 hmi/                           React + TypeScript HMI (Vite), minimal rosbridge client
 docker/                        ROS image (Jazzy + YOLO)
 ```
@@ -182,7 +225,8 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] HMI with SAT 1/2/3 and an uncertainty toggle, demo mode
 - [x] Docker Compose, unit and integration tests, CI
 - [x] Runs end to end on real nuScenes data (scene-0061)
-- [ ] Fit the Platt calibrator on nuScenes annotations (project the GT boxes into the camera, match them to tracks) and report ECE plus a reliability diagram
+- [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
+- [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
 - [ ] Decision hysteresis versus raw uncertainty (see "What real data broke")
 - [ ] Demo GIF on real nuScenes footage
 - [ ] Port the tracker node to C++ (rclcpp)

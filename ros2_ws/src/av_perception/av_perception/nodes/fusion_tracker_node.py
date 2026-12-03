@@ -48,8 +48,12 @@ class FusionTrackerNode(Node):
         self.declare_parameter("min_hits", 3)
 
         cal_file = self.get_parameter("calibration_file").value
-        self.calibrator = PlattCalibrator.load(cal_file) if cal_file else PlattCalibrator()
-        if not cal_file:
+        if cal_file:
+            self.calibrator = PlattCalibrator.load(cal_file)
+            self.get_logger().info(f"existence calibrator a={self.calibrator.a:.3f} "
+                                   f"b={self.calibrator.b:.3f} from {cal_file}")
+        else:
+            self.calibrator = PlattCalibrator()
             self.get_logger().warning("no calibration_file: existence probabilities are uncalibrated")
 
         self.tracker = Tracker(TrackerConfig(min_hits=int(self.get_parameter("min_hits").value)))

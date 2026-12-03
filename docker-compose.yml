@@ -44,3 +44,20 @@ services:
         pip install -q --root-user-action=ignore -r requirements-dev.txt &&
         python tools/nuscenes_to_rosbag2.py --dataroot /data/nuscenes
         --scene ${SCENE:-scene-0061} --out /data/bags/${SCENE:-scene-0061}
+
+  # Fit the existence calibrator on nuScenes ground truth (all mini scenes, ~5 min on CPU):
+  # writes ros2_ws/src/av_perception/config/existence_platt.json and docs/reliability.svg
+  calibrate:
+    profiles: ["tools"]
+    image: av-perception-hmi/ros:latest
+    working_dir: /repo
+    volumes:
+      - .:/repo
+    command:
+      - bash
+      - -c
+      - >-
+        python3 tools/calibrate_existence.py detect --dataroot data/nuscenes --model /models/yolo11n.pt
+        --device ${DEVICE:-cpu} &&
+        python3 tools/calibrate_existence.py fit --dataroot data/nuscenes
+        --report data/calibration/report.json

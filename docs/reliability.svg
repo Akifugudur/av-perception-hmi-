@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 440" font-family="Helvetica,Arial,sans-serif" font-size="12">
+<rect width="420" height="440" fill="#fff"/>
+<line x1="50.0" y1="50" x2="50.0" y2="370" stroke="#eee"/>
+<line x1="50" y1="370.0" x2="370" y2="370.0" stroke="#eee"/>
+<text x="50.0" y="386" text-anchor="middle" fill="#555">0.0</text>
+<text x="42" y="374.0" text-anchor="end" fill="#555">0.0</text>
+<line x1="114.0" y1="50" x2="114.0" y2="370" stroke="#eee"/>
+<line x1="50" y1="306.0" x2="370" y2="306.0" stroke="#eee"/>
+<text x="114.0" y="386" text-anchor="middle" fill="#555">0.2</text>
+<text x="42" y="310.0" text-anchor="end" fill="#555">0.2</text>
+<line x1="178.0" y1="50" x2="178.0" y2="370" stroke="#eee"/>
+<line x1="50" y1="242.0" x2="370" y2="242.0" stroke="#eee"/>
+<text x="178.0" y="386" text-anchor="middle" fill="#555">0.4</text>
+<text x="42" y="246.0" text-anchor="end" fill="#555">0.4</text>
+<line x1="242.0" y1="50" x2="242.0" y2="370" stroke="#eee"/>
+<line x1="50" y1="178.0" x2="370" y2="178.0" stroke="#eee"/>
+<text x="242.0" y="386" text-anchor="middle" fill="#555">0.6</text>
+<text x="42" y="182.0" text-anchor="end" fill="#555">0.6</text>
+<line x1="306.0" y1="50" x2="306.0" y2="370" stroke="#eee"/>
+<line x1="50" y1="113.99999999999999" x2="370" y2="113.99999999999999" stroke="#eee"/>
+<text x="306.0" y="386" text-anchor="middle" fill="#555">0.8</text>
+<text x="42" y="117.99999999999999" text-anchor="end" fill="#555">0.8</text>
+<line x1="370.0" y1="50" x2="370.0" y2="370" stroke="#eee"/>
+<line x1="50" y1="50.0" x2="370" y2="50.0" stroke="#eee"/>
+<text x="370.0" y="386" text-anchor="middle" fill="#555">1.0</text>
+<text x="42" y="54.0" text-anchor="end" fill="#555">1.0</text>
+<rect x="50" y="50" width="320" height="320" fill="none" stroke="#999"/>
+<line x1="50" y1="370" x2="370" y2="50" stroke="#999" stroke-dasharray="4 4"/>
+<polyline fill="none" stroke="#9aa0a6" stroke-width="2.5" points="140.9,291.8 161.6,248.1 193.6,191.6 225.5,148.8 257.0,124.0 289.8,112.6 322.3,87.7 341.8,68.1"/>
+<circle cx="140.9" cy="291.8" r="3.5" fill="#9aa0a6"/>
+<circle cx="161.6" cy="248.1" r="3.5" fill="#9aa0a6"/>
+<circle cx="193.6" cy="191.6" r="3.5" fill="#9aa0a6"/>
+<circle cx="225.5" cy="148.8" r="3.5" fill="#9aa0a6"/>
+<circle cx="257.0" cy="124.0" r="3.5" fill="#9aa0a6"/>
+<circle cx="289.8" cy="112.6" r="3.5" fill="#9aa0a6"/>
+<circle cx="322.3" cy="87.7" r="3.5" fill="#9aa0a6"/>
+<circle cx="341.8" cy="68.1" r="3.5" fill="#9aa0a6"/>
+<rect x="60" y="55" width="14" height="4" fill="#9aa0a6"/>
+<text x="80" y="61" fill="#222">YOLO score as is</text>
+<polyline fill="none" stroke="#e8710a" stroke-width="2.5" points="78.8,316.7 99.2,323.3 131.8,293.5 163.1,295.4 194.6,257.2 226.3,230.8 257.7,215.6 291.1,178.8 322.1,135.9 356.5,88.9"/>
+<circle cx="78.8" cy="316.7" r="3.5" fill="#e8710a"/>
+<circle cx="99.2" cy="323.3" r="3.5" fill="#e8710a"/>
+<circle cx="131.8" cy="293.5" r="3.5" fill="#e8710a"/>
+<circle cx="163.1" cy="295.4" r="3.5" fill="#e8710a"/>
+<circle cx="194.6" cy="257.2" r="3.5" fill="#e8710a"/>
+<circle cx="226.3" cy="230.8" r="3.5" fill="#e8710a"/>
+<circle cx="257.7" cy="215.6" r="3.5" fill="#e8710a"/>
+<circle cx="291.1" cy="178.8" r="3.5" fill="#e8710a"/>
+<circle cx="322.1" cy="135.9" r="3.5" fill="#e8710a"/>
+<circle cx="356.5" cy="88.9" r="3.5" fill="#e8710a"/>
+<rect x="60" y="73" width="14" height="4" fill="#e8710a"/>
+<text x="80" y="79" fill="#222">Existence logit, uncalibrated</text>
+<polyline fill="none" stroke="#1a73e8" stroke-width="2.5" points="99.0,314.2 131.6,298.2 162.2,254.3 193.6,232.1 225.4,194.4 257.7,164.4 290.7,120.8 323.2,93.0 348.5,88.1"/>
+<circle cx="99.0" cy="314.2" r="3.5" fill="#1a73e8"/>
+<circle cx="131.6" cy="298.2" r="3.5" fill="#1a73e8"/>
+<circle cx="162.2" cy="254.3" r="3.5" fill="#1a73e8"/>
+<circle cx="193.6" cy="232.1" r="3.5" fill="#1a73e8"/>
+<circle cx="225.4" cy="194.4" r="3.5" fill="#1a73e8"/>
+<circle cx="257.7" cy="164.4" r="3.5" fill="#1a73e8"/>
+<circle cx="290.7" cy="120.8" r="3.5" fill="#1a73e8"/>
+<circle cx="323.2" cy="93.0" r="3.5" fill="#1a73e8"/>
+<circle cx="348.5" cy="88.1" r="3.5" fill="#1a73e8"/>
+<rect x="60" y="91" width="14" height="4" fill="#1a73e8"/>
+<text x="80" y="97" fill="#222">Platt (leave-one-scene-out)</text>
+<text x="210.0" y="406" text-anchor="middle" fill="#222">Shown confidence</text>
+<text transform="translate(14 210.0) rotate(-90)" text-anchor="middle" fill="#222">Fraction that are real objects</text>
+<text x="50" y="34" fill="#222" font-weight="bold">Track existence: reliability on nuScenes mini</text>
+</svg>

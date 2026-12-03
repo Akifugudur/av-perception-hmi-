@@ -59,20 +59,38 @@ class PlattCalibrator:
         return sigmoid(self.a * z + self.b)
 
     def fit(self, z: Sequence[float], y: Sequence[int], iters: int = 100, l2: float = 1e-3):
-        """Newton's method on the (lightly L2-regularised) log-loss."""
+        """Damped Newton's method on the (lightly L2-regularised) log-loss.
+
+        Plain Newton diverges when the start is far off, e.g. logits that are 3x too
+        confident: the saturated sigmoid makes the Hessian tiny and the step huge. A
+        backtracking line search keeps every step a descent step.
+        """
         z = np.asarray(z, dtype=float)
         y = np.asarray(y, dtype=float)
         if z.shape != y.shape or z.size == 0:
             raise ValueError("z and y must be non-empty and the same length")
-        w = np.array([self.a, self.b])
         X = np.stack([z, np.ones_like(z)], axis=1)
+
+        def loss(w):
+            s = X @ w  # log(1 + e^s) - y*s, computed stably
+            return float(np.sum(np.logaddexp(0.0, s) - y * s) + 0.5 * l2 * w @ w)
+
+        w = np.array([self.a, self.b], dtype=float)
+        f = loss(w)
         for _ in range(iters):
-            p = 1.0 / (1.0 + np.exp(-(X @ w)))
+            p = 0.5 * (1.0 + np.tanh(0.5 * (X @ w)))  # sigmoid without overflow
             grad = X.T @ (p - y) + l2 * w
             H = (X * (p * (1 - p))[:, None]).T @ X + l2 * np.eye(2)
             step = np.linalg.solve(H, grad)
-            w -= step
-            if np.max(np.abs(step)) < 1e-9:
+            t = 1.0
+            while t > 1e-10:
+                w_new = w - t * step
+                f_new = loss(w_new)
+                if f_new <= f - 1e-4 * t * grad @ step:
+                    break
+                t *= 0.5
+            w, f = w_new, f_new
+            if np.max(np.abs(t * step)) < 1e-9:
                 break
         self.a, self.b = float(w[0]), float(w[1])
         return self

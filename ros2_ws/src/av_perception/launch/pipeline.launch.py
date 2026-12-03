@@ -12,6 +12,8 @@ from launch_ros.actions import Node
 def generate_launch_description():
     share = get_package_share_directory("av_perception")
     qos = os.path.join(share, "config", "qos_overrides.yaml")
+    # Fitted on nuScenes ground truth by tools/calibrate_existence.py.
+    calibration = os.path.join(share, "config", "existence_platt.json")
 
     args = [
         DeclareLaunchArgument("bag", default_value="/data/bags/scene-0061",
@@ -21,7 +23,8 @@ def generate_launch_description():
                               description="playback rate; lower it if inference is slow"),
         DeclareLaunchArgument("model", default_value="yolo11n.pt"),
         DeclareLaunchArgument("device", default_value="", description="'', 'cpu' or '0'"),
-        DeclareLaunchArgument("calibration_file", default_value=""),
+        DeclareLaunchArgument("calibration_file", default_value=calibration,
+                              description="Platt calibrator JSON; '' = uncalibrated"),
     ]
 
     bag = ExecuteProcess(

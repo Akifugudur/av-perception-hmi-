@@ -6,8 +6,9 @@
 
 std_msgs/Header header
 
-string action             # CRUISE | CAUTION | BRAKE
-float32 confidence        # probability of the chosen action
+string action             # CRUISE | CAUTION | BRAKE, after stabilisation (what is shown)
+string raw_action         # argmax of this frame alone, before stabilisation
+float32 confidence        # probability of `action` (not smoothed)
 float32 p_cruise
 float32 p_caution
 float32 p_brake

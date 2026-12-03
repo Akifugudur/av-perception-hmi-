@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CameraView } from "./components/CameraView";
 import { DecisionPanel } from "./components/DecisionPanel";
-import { SatLevel } from "./types";
+import { Decision, Frame, SatLevel } from "./types";
 import { useDemoFrames, useLiveFrames } from "./useFrames";
 
 const params = new URLSearchParams(window.location.search);
@@ -13,6 +13,14 @@ const SAT_INFO: Record<SatLevel, string> = {
   3: "L3 · + What happens next",
 };
 
+const P_OF = { CRUISE: "p_cruise", CAUTION: "p_caution", BRAKE: "p_brake" } as const;
+
+/** Show the raw per-frame argmax instead of the held action (study condition ?hold=0). */
+function rawDecision(d: Decision): Decision {
+  const action = d.raw_action ?? d.action;
+  return { ...d, action, confidence: d[P_OF[action]] };
+}
+
 function readSat(): SatLevel {
   const v = Number(params.get("sat"));
   return v === 1 || v === 2 || v === 3 ? v : 3;
@@ -22,22 +30,27 @@ export default function App() {
   const [demo, setDemo] = useState(params.has("demo"));
   const [sat, setSat] = useState<SatLevel>(readSat);
   const [showConfidence, setShowConfidence] = useState(params.get("conf") !== "0");
+  // Hold alerts: a lower alert level appears only after the raw decision stayed lower
+  // for 1 s (escalation is never delayed). Off = raw argmax, flickers near 50%.
+  const [hold, setHold] = useState(params.get("hold") !== "0");
   // ?frame=N&pause opens the demo frozen on frame N (screenshots, study stimuli).
   const [paused, setPaused] = useState(params.has("pause"));
 
   const live = useLiveFrames(ROSBRIDGE_URL, !demo);
   const demoFrame = useDemoFrames(demo, paused, Number(params.get("frame")) || 0);
-  const frame = demo ? demoFrame : live.frame;
+  const source: Frame = demo ? demoFrame : live.frame;
+  const frame = hold || !source.decision ? source : { ...source, decision: rawDecision(source.decision) };
 
   // Keep the URL shareable: the exact HMI condition of a study trial is in the link.
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     p.set("sat", String(sat));
     p.set("conf", showConfidence ? "1" : "0");
+    p.set("hold", hold ? "1" : "0");
     if (demo) p.set("demo", "1");
     else p.delete("demo");
     window.history.replaceState(null, "", `?${p.toString()}`);
-  }, [sat, showConfidence, demo]);
+  }, [sat, showConfidence, hold, demo]);
 
   const statusText = demo ? "Demo replay" : live.status === "connected" ? "Live" : live.status === "connecting" ? "Connecting…" : "Offline";
 
@@ -61,6 +74,10 @@ export default function App() {
           <label className="toggle">
             <input type="checkbox" checked={showConfidence} onChange={(e) => setShowConfidence(e.target.checked)} />
             Show confidence
+          </label>
+          <label className="toggle" title="Escalation is immediate; a lower alert level waits 1 s">
+            <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} />
+            Hold alerts
           </label>
           <button className="ghost" onClick={() => setDemo((d) => !d)}>
             {demo ? "Use live data" : "Demo"}

@@ -53,8 +53,8 @@ flowchart LR
 
 The **Show confidence** switch works independently of the SAT level. It turns on
 the certainty bar with a verbal anchor ("Fairly sure, 84%"), dashed boxes for
-uncertain detections, and box opacity based on existence probability. The SAT level
-and the confidence setting live in the URL (`?sat=2&conf=0`), so every condition of a
+uncertain detections, and box opacity based on existence probability. The SAT level,
+the confidence setting and the alert hold live in the URL (`?sat=2&conf=0&hold=1`), so every condition of a
 user study has its own reproducible link.
 
 ## Quick start
@@ -184,12 +184,33 @@ real, because its full projected box is much larger than the visible part. The
 calibrator also covers whether an object exists, not whether its distance is
 correct.
 
-### Open issue
+### Holding alerts without hiding uncertainty
 
-One open issue is not fixed yet. Near 50% the decision flips between Cruise and
-Caution from frame to frame. Smoothing the decision over time would hide that
-flicker, but it would also hide real uncertainty from the driver. Which of the two
-is better for trust calibration is a question for the user study.
+On real footage the raw decision flickers. Whenever P(caution) is near 50%, the
+argmax flips between Cruise and Caution from frame to frame. `tools/decision_flicker.py`
+replays all 10 mini scenes (3.3 minutes) through the full stack and measures how
+often that happens:
+
+| Shown action | Switches / min | Alerts shorter than 1 s / min | Max. added delay to an escalation | Frames held above raw |
+|---|---|---|---|---|
+| Raw argmax | 31.1 | 14.7 | 0 s | 0% |
+| Hold 0.5 s | 18.0 | 4.6 | 0 s | 8.3% |
+| **Hold 1.0 s** (default) | **16.2** | **1.2** | **0 s** | 13.6% |
+| Hold 2.0 s | 13.4 | 0.6 | 0 s | 22.0% |
+
+Symmetric smoothing would also delay a Brake, so `DecisionStabilizer` is
+**asymmetric**. Escalation (Cruise → Caution → Brake) is shown at once, and a lower
+level only appears after the raw decision has stayed lower for `hold_s`. This cuts
+alerts that blink for less than a second by 92%, and the measured delay to an
+escalation stays at exactly zero. Holds longer than 1 s barely help.
+
+Only the label is held. The probabilities are never smoothed, so while the hold is
+active the HMI says so: "Brake · Easing off · now caution · Very unsure 17%". A
+silent hold would put "Brake" next to "17%", which reads as a contradiction.
+
+Whether drivers calibrate their trust better with the steady label or with the raw,
+flickering one is an empirical question. It is a study condition (`?hold=0`) next
+to the SAT level and the confidence display.
 
 ## Tests
 
@@ -227,7 +248,8 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] Runs end to end on real nuScenes data (scene-0061)
 - [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
 - [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
-- [ ] Decision hysteresis versus raw uncertainty (see "What real data broke")
+- [x] Asymmetric decision hysteresis: short alerts −92%, zero added delay to escalation
+- [ ] User study: hold vs. raw (`?hold=0`) for trust calibration
 - [ ] Demo GIF on real nuScenes footage
 - [ ] Port the tracker node to C++ (rclcpp)
 - [ ] Log HMI interactions for the thesis user study

@@ -25,7 +25,7 @@ calibrated confidence, decision and 1 s alert hold as the ROS nodes. Note the
 | Stage | Node | Output |
 |---|---|---|
 | Detection | `detector_node`: YOLO11n on `CAM_FRONT` | `vision_msgs/Detection2DArray` |
-| Fusion + tracking | `fusion_tracker_node`: LiDAR → camera projection, nearest-dense-cluster range, IoU tracker, alpha-beta range filter | `av_interfaces/TrackedObjectArray` (range, lateral offset, range rate, **TTC**, existence probability) |
+| Fusion + tracking | `fusion_tracker_node` (C++/rclcpp, Python twin): LiDAR → camera projection, nearest-dense-cluster range, IoU tracker, alpha-beta range filter | `av_interfaces/TrackedObjectArray` (range, lateral offset, range rate, **TTC**, existence probability) |
 | Decision | `decision_node`: soft rules → P(cruise / caution / brake) | `av_interfaces/Decision` (action, confidence, reasons, projection) |
 | HMI | React, via rosbridge | SAT 1/2/3 views, toggleable uncertainty display |
 
@@ -34,7 +34,7 @@ flowchart LR
   bag[(nuScenes scene<br/>rosbag2 / MCAP)] -->|CompressedImage| det[detector_node<br/>YOLO11n]
   bag -->|PointCloud2| fus
   bag -->|CameraInfo, /tf_static| fus
-  det -->|Detection2DArray| fus[fusion_tracker_node<br/>range · tracking · TTC]
+  det -->|Detection2DArray| fus[fusion_tracker_node · C++<br/>range · tracking · TTC]
   fus -->|TrackedObjectArray| dec[decision_node<br/>P cruise/caution/brake]
   dec -->|Decision| rb[rosbridge :9090]
   fus --> rb
@@ -130,6 +130,16 @@ the nuScenes licence does not allow redistributing the dataset.
   object exists) is a probability, so uncertain input lowers the confidence instead
   of flipping the decision. A pedestrian on the lane edge halves the brake
   probability compared with one in the lane centre (there is a unit test for this).
+- **The tracker node runs in C++, checked against the Python reference.**
+  `av_perception_cpp` is an rclcpp port of the fusion and tracking node: projection,
+  range estimation, tracker and existence confidence, as a ROS-free library plus the
+  node. The launch file runs it by default (`tracker:=py` switches back). Same topics,
+  parameters and messages. The Python core stays the reference, because calibration
+  and the analysis tools use it. `test_ros/test_cpp_parity.py` runs random scenarios
+  through both: several objects, missed detections, car/truck label flips, ghost
+  boxes, missing LiDAR support and a bag loop. Every reported field must agree. The
+  largest difference is about 3e-17, and the test fails if one filter gain changes
+  by 1e-7. The ROS integration test runs against both nodes.
 - **Confidence has to be calibrated before it is shown.** A YOLO score is not a
   probability. `core/confidence.py` builds an existence logit and maps it through a
   Platt calibrator fitted on nuScenes ground truth (see
@@ -289,16 +299,18 @@ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 # ROS node integration tests (inside ROS 2 Jazzy):
 cd ros2_ws && colcon build && cd .. && source ros2_ws/install/setup.bash
-python3 -m pytest ros2_ws/src/av_perception/test_ros
+python3 -m pytest ros2_ws/src/av_perception/test_ros       # node tests (py + cpp), C++/Python parity
+cd ros2_ws && colcon test --packages-select av_perception_cpp && colcon test-result --verbose  # gtest
 ```
 
-CI runs four jobs: core tests, the `colcon build` plus node tests in
+CI runs four jobs: core tests, the `colcon build` plus gtest, parity and node tests in
 `ros:jazzy-ros-base`, the HMI type-check and build, and `docker compose build`.
 
 ## Repository layout
 
 ```
 ros2_ws/src/av_interfaces/     TrackedObject, TrackedObjectArray, Decision messages
+ros2_ws/src/av_perception_cpp/ C++ core (geometry, tracker, confidence) + rclcpp fusion_tracker_node, gtest
 ros2_ws/src/av_perception/
   av_perception/core/          geometry, tracker, confidence, decision (ROS-free)
   av_perception/nodes/         detector, fusion_tracker, decision nodes
@@ -316,12 +328,12 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] Docker Compose, unit and integration tests, CI
 - [x] Runs end to end on real nuScenes data (scene-0061)
 - [x] Frame-exact replay of recorded scenes in the HMI, demo GIF on real footage
+- [x] Fusion/tracker node in C++ (rclcpp), output identical to the Python core
 - [x] Study mode: per-participant interaction log (takeover key, condition, shown decisions) and CSV analysis
 - [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
 - [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
 - [x] Asymmetric decision hysteresis: short alerts −92%, zero added delay to escalation
 - [ ] User study: hold vs. raw (`?hold=0`) for trust calibration
-- [ ] Port the tracker node to C++ (rclcpp)
 
 ## Disclaimer and licences
 

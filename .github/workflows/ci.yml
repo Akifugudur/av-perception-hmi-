@@ -21,7 +21,7 @@ jobs:
       - run: pytest
 
   ros:
-    name: ROS 2 Jazzy build + node integration tests
+    name: ROS 2 Jazzy build, C++ gtest, node + parity tests
     runs-on: ubuntu-24.04
     container: ros:jazzy-ros-base
     defaults:
@@ -40,6 +40,12 @@ jobs:
         run: |
           source /opt/ros/jazzy/setup.bash
           colcon build --event-handlers console_direct-
+      - name: C++ unit tests (gtest)
+        working-directory: ros2_ws
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon test --packages-select av_perception_cpp --event-handlers console_direct-
+          colcon test-result --verbose
       - name: Integration tests
         run: |
           source ros2_ws/install/setup.bash

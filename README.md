@@ -234,6 +234,53 @@ Whether drivers calibrate their trust better with the steady label or with the r
 flickering one is an empirical question. It is a study condition (`?hold=0`) next
 to the SAT level and the confidence display.
 
+## Running a study session
+
+The HMI logs what a participant sees and does when the link has a participant id.
+One link holds one complete trial condition:
+
+```
+http://localhost:5173/?demo=replay/scene-0553.json&sat=2&conf=1&hold=0&pid=P07&lock&once
+```
+
+| Parameter | Effect |
+|---|---|
+| `pid=P07` | Turns the interaction log on. Without it nothing is recorded. |
+| `lock` | Hides the condition controls, so the participant cannot change SAT, confidence or hold |
+| `once` | Plays the replay once and stops on the last frame |
+| `sat`, `conf`, `hold`, `demo` | The condition: transparency level, confidence display, alert hold, stimulus |
+
+The participant presses **Space** whenever they would take over. The log is JSONL, one
+event per line, with milliseconds since the page opened:
+
+```json
+{"t":383,"type":"decision","action":"CAUTION","raw_action":"CAUTION","confidence":0.587,"primary_track_id":19,"frame":99,...}
+{"t":3179,"type":"takeover","action":"BRAKE","confidence":0.959,"frame":132,...}
+```
+
+It also records the condition, pause and play, changes of the shown action, the end of
+the stimulus, and when the tab loses focus. Every event is saved to `localStorage` at
+once, so a reload loses nothing. **Export log** downloads the file. The log holds no
+personal data beyond the pseudonymous id. `tools/study_log_summary.py` turns the logs
+into one CSV row per session for R or SPSS:
+
+```bash
+python tools/study_log_summary.py logs/ --window 3 --out study.csv
+```
+
+| Column | Meaning |
+|---|---|
+| `escalations` | How often the shown action went up |
+| `response_rate`, `median_rt_s` | Share of escalations answered within the window, and how fast |
+| `unprompted_takeovers` | Takeovers outside every response window |
+| `takeovers_shown_cruise` | Takeovers while the HMI showed Cruise (a sign of distrust) |
+| `hidden_s` | Time the tab was in the background (a trial to check or drop) |
+
+Because the replay is frame-exact, every participant sees the same stimulus. Each
+response comes with the frame and the decision on screen at that moment. Trust
+questionnaires such as Jian et al.'s trust scale are given separately; the log covers
+behaviour.
+
 ## Tests
 
 ```bash
@@ -257,7 +304,7 @@ ros2_ws/src/av_perception/
   av_perception/nodes/         detector, fusion_tracker, decision nodes
   launch/pipeline.launch.py    bag playback + nodes + rosbridge
   test/  test_ros/             unit tests / in-process ROS integration tests
-tools/                         nuScenes → rosbag2 converter, existence calibration, demo/replay generators, GIF recorder
+tools/                         nuScenes → rosbag2 converter, existence calibration, demo/replay generators, GIF recorder, study log analysis
 hmi/                           React + TypeScript HMI (Vite), minimal rosbridge client
 docker/                        ROS image (Jazzy + YOLO)
 ```
@@ -269,12 +316,12 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] Docker Compose, unit and integration tests, CI
 - [x] Runs end to end on real nuScenes data (scene-0061)
 - [x] Frame-exact replay of recorded scenes in the HMI, demo GIF on real footage
+- [x] Study mode: per-participant interaction log (takeover key, condition, shown decisions) and CSV analysis
 - [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
 - [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
 - [x] Asymmetric decision hysteresis: short alerts −92%, zero added delay to escalation
 - [ ] User study: hold vs. raw (`?hold=0`) for trust calibration
 - [ ] Port the tracker node to C++ (rclcpp)
-- [ ] Log HMI interactions for the thesis user study
 
 ## Disclaimer and licences
 

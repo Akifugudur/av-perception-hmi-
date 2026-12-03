@@ -29,6 +29,7 @@ code { font-family: ui-monospace, "Cascadia Code", monospace; background: var(--
 
 .topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 .brand { display: flex; gap: 10px; align-items: center; font-size: 15px; }
+.rec { font-size: 12px; color: var(--brake); border: 1px solid var(--brake); border-radius: 6px; padding: 2px 8px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .dot[data-status="connected"] { background: var(--cruise); }
 .dot[data-status="connecting"] { background: var(--caution); }

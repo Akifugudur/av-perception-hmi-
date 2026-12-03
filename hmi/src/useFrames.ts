@@ -104,14 +104,14 @@ const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
  * or a recorded nuScenes scene (tools/make_replay_sequence.py). Both come from the
  * real core. ``file`` null = disabled.
  */
-export function useDemoFrames(file: string | null, paused: boolean, startFrame = 0) {
+export function useDemoFrames(file: string | null, paused: boolean, startFrame = 0, once = false) {
   const enabled = file !== null;
   const [frame, setFrame] = useState<Frame>(EMPTY);
   const [demo, setDemo] = useState<DemoFile | null>(null);
   const idx = useRef(startFrame);
 
   useEffect(() => {
-    if (!enabled || demo) return;
+    if (file === null || demo) return;
     fetch(asset(file))
       .then((r) => r.json())
       .then(setDemo)
@@ -123,19 +123,22 @@ export function useDemoFrames(file: string | null, paused: boolean, startFrame =
     const show = () => {
       const n = demo.frames.length;
       const f = demo.frames[idx.current % n];
-      const next = demo.frames[(idx.current + 1) % n].image;
+      const next = once && idx.current >= n - 1 ? undefined : demo.frames[(idx.current + 1) % n].image;
       if (next) new Image().src = asset(next); // preload, so playback does not blank
       setFrame({ imageUrl: f.image ? asset(f.image) : null, width: demo.width, height: demo.height,
-                 tracks: f.tracks, decision: f.decision, caption: demo.source });
+                 tracks: f.tracks, decision: f.decision, caption: demo.source,
+                 index: idx.current % n, total: n });
     };
     show(); // render immediately, also when starting paused
     if (paused) return;
     const id = window.setInterval(() => {
+      // ?once: a study stimulus plays once and stays on its last frame
+      if (once && idx.current >= demo.frames.length - 1) return window.clearInterval(id);
       idx.current += 1;
       show();
     }, 1000 / demo.fps);
     return () => window.clearInterval(id);
-  }, [enabled, demo, paused]);
+  }, [enabled, demo, paused, once]);
 
   return frame;
 }

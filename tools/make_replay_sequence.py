@@ -64,6 +64,9 @@ def main(argv=None) -> int:
     p.add_argument("--cache", type=Path, default=REPO / "data/calibration/detections.json")
     p.add_argument("--calibrator", type=Path, default=DEFAULT_OUT)
     p.add_argument("--out", type=Path, default=REPO / "hmi/public/replay")
+    p.add_argument("--loso", type=Path, default=None,
+                   help="per-scene held-out calibrators (calibrate_existence.py fit --loso-out); "
+                        "use for study clips so no clip is shown with a calibrator fitted on it")
     a = p.parse_args(argv)
 
     ns = NuScenesLite(a.dataroot)
@@ -77,6 +80,10 @@ def main(argv=None) -> int:
     if a.scene not in scenes:
         p.error(f"{a.scene} is not in {a.cache}; detected scenes: {', '.join(scenes)}")
 
+    if a.loso is not None:
+        fit = json.loads(a.loso.read_text())[a.scene]
+        cal = PlattCalibrator(a=fit["a"], b=fit["b"])
+        print(f"held-out calibrator for {a.scene}: a={cal.a:.3f} b={cal.b:.3f}")
     seq = replay(ns, a.scene, scenes[a.scene], cal, image_dir=f"replay/{a.scene}")
     img_dir = a.out / a.scene
     img_dir.mkdir(parents=True, exist_ok=True)

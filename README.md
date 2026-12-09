@@ -318,6 +318,7 @@ ros2_ws/src/av_perception/
   test/  test_ros/             unit tests / in-process ROS integration tests
 tools/                         nuScenes → rosbag2 converter, existence calibration, demo/replay generators, GIF recorder, study log analysis
 hmi/                           React + TypeScript HMI (Vite), minimal rosbridge client
+study/                         clip selection rule, verified error episodes, held-out calibrators per clip
 docker/                        ROS image (Jazzy + YOLO)
 ```
 

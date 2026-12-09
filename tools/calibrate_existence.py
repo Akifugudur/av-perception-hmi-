@@ -273,18 +273,18 @@ def metrics(p: np.ndarray, y: np.ndarray) -> dict:
     }
 
 
-def loso_platt(samples: list[Sample]) -> np.ndarray:
-    """Out-of-fold calibrated probabilities: each scene predicted by a fit on the others."""
-    scenes = sorted({s.scene for s in samples})
+def loso_fits(samples: list[Sample]) -> dict[str, PlattCalibrator]:
+    """One calibrator per scene, fitted on all *other* scenes (held-out use of a scene)."""
     z = np.array([s.z for s in samples])
     y = np.array([s.y for s in samples])
     sc = np.array([s.scene for s in samples])
-    p = np.zeros_like(z)
-    for held in scenes:
-        train = sc != held
-        cal = PlattCalibrator().fit(z[train], y[train])
-        p[~train] = [cal(v) for v in z[~train]]
-    return p
+    return {held: PlattCalibrator().fit(z[sc != held], y[sc != held]) for held in sorted(set(sc))}
+
+
+def loso_platt(samples: list[Sample]) -> np.ndarray:
+    """Out-of-fold calibrated probabilities: each scene predicted by a fit on the others."""
+    fits = loso_fits(samples)
+    return np.array([fits[s.scene](s.z) for s in samples])
 
 
 def reliability_svg(curves: dict[str, tuple[str, list]], path: Path) -> None:
@@ -329,7 +329,8 @@ def reliability_svg(curves: dict[str, tuple[str, list]], path: Path) -> None:
     path.write_text("\n".join(el) + "\n")
 
 
-def fit(dataroot: str, cache: Path, out: Path, svg: Optional[Path]) -> dict:
+def fit(dataroot: str, cache: Path, out: Path, svg: Optional[Path],
+        loso_out: Optional[Path] = None) -> dict:
     data = json.loads(cache.read_text())
     ns = NuScenesLite(dataroot)
     gt = GroundTruth(ns)
@@ -356,6 +357,13 @@ def fit(dataroot: str, cache: Path, out: Path, svg: Optional[Path]) -> dict:
         m = metrics(p, y)
         report["methods"][name] = m
         print(f"{name:32s} {m['ece']:6.3f} {m['brier']:6.3f} {m['nll']:6.3f}")
+
+    if loso_out is not None:
+        # For study clips taken from these scenes: each clip is replayed with the
+        # calibrator that never saw its scene (no calibration leakage).
+        fits = loso_fits(samples)
+        loso_out.write_text(json.dumps({s: {"a": c.a, "b": c.b} for s, c in fits.items()}, indent=2))
+        print(f"held-out calibrators per scene -> {loso_out}")
 
     final = PlattCalibrator().fit(z, y)
     final.save(out)
@@ -386,12 +394,14 @@ def main(argv=None) -> int:
     f.add_argument("--out", type=Path, default=DEFAULT_OUT)
     f.add_argument("--svg", type=Path, default=DEFAULT_SVG)
     f.add_argument("--report", type=Path, default=None, help="write the metrics as JSON")
+    f.add_argument("--loso-out", type=Path, default=None,
+                   help="also write one held-out calibrator per scene (for study clips)")
     a = p.parse_args(argv)
     if a.cmd == "detect":
         ns = NuScenesLite(a.dataroot)
         detect(a.dataroot, a.cache, a.scenes or default_scenes(ns), a.model, a.device, a.conf)
     else:
-        report = fit(a.dataroot, a.cache, a.out, a.svg)
+        report = fit(a.dataroot, a.cache, a.out, a.svg, a.loso_out)
         if a.report:
             a.report.write_text(json.dumps(report, indent=2))
     return 0

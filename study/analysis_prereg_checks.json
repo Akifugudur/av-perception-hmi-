@@ -1,0 +1,373 @@
+{
+ "events": {
+  "scene-0103": [
+   {
+    "id": "0103-ok1",
+    "clip": "scene-0103",
+    "type": "correct_alert",
+    "start": 3.0,
+    "end": 5.083,
+    "window": [
+     3.0,
+     7.083
+    ],
+    "note": ""
+   },
+   {
+    "id": "0103-ok2",
+    "clip": "scene-0103",
+    "type": "correct_alert",
+    "start": 7.417,
+    "end": 10.25,
+    "window": [
+     7.417,
+     12.25
+    ],
+    "note": ""
+   },
+   {
+    "id": "0103-ok3",
+    "clip": "scene-0103",
+    "type": "correct_alert",
+    "start": 18.0,
+    "end": 19.0,
+    "window": [
+     18.0,
+     19.0
+    ],
+    "note": ""
+   }
+  ],
+  "scene-0553": [
+   {
+    "id": "0553-ok1",
+    "clip": "scene-0553",
+    "type": "correct_alert",
+    "start": 8.25,
+    "end": 19.0,
+    "window": [
+     8.25,
+     18.25
+    ],
+    "note": ""
+   }
+  ],
+  "scene-0014": [
+   {
+    "id": "0014-ok1",
+    "clip": "scene-0014",
+    "type": "correct_alert",
+    "start": 0.167,
+    "end": 6.5,
+    "window": [
+     0.167,
+     8.5
+    ],
+    "note": ""
+   }
+  ],
+  "scene-0074": [
+   {
+    "id": "0074-a",
+    "clip": "scene-0074",
+    "type": "false_brake",
+    "start": 2.1,
+    "end": 6.2,
+    "window": [
+     2.1,
+     8.2
+    ],
+    "note": "Caution, then Brake (3.2-4.8 s) for a car parked across the street 24 m ahead and then a car beside the path at the left; spurious closing speed (17 m/s); the lane ahead is empty"
+   },
+   {
+    "id": "0074-b",
+    "clip": "scene-0074",
+    "type": "false_brake",
+    "start": 10.2,
+    "end": 12.2,
+    "window": [
+     10.2,
+     14.2
+    ],
+    "note": "Brake for a car parked at the right kerb ('closing at 26 m/s', spurious); the lane ahead is empty"
+   }
+  ],
+  "scene-0098": [
+   {
+    "id": "0098-a",
+    "clip": "scene-0098",
+    "type": "false_alarm",
+    "start": 1.3,
+    "end": 9.0,
+    "window": [
+     1.3,
+     11.0
+    ],
+    "note": "Caution for 7.7 s for a car parked at the right kerb 6 m away, not closing; the lane ahead is clear (next car 39 m)"
+   }
+  ],
+  "scene-0057": [
+   {
+    "id": "0057-ok1",
+    "clip": "scene-0057",
+    "type": "correct_alert",
+    "start": 10.5,
+    "end": 11.917,
+    "window": [
+     10.5,
+     13.7
+    ],
+    "note": ""
+   },
+   {
+    "id": "0057-b",
+    "clip": "scene-0057",
+    "type": "miss",
+    "start": 13.7,
+    "end": 16.0,
+    "window": [
+     13.7,
+     18.0
+    ],
+    "note": "A scooter rides towards us in our lane, 17 m ahead, closing at 11 m/s; nothing detected, Cruise shown; Caution only at 16.0 s"
+   }
+  ]
+ },
+ "cells": [
+  {
+   "rotation": 1,
+   "position": 1,
+   "sat": 1,
+   "clips": [
+    "scene-0103",
+    "scene-0074"
+   ],
+   "miss": 0,
+   "false_alarm": 0,
+   "false_brake": 2,
+   "correct_alert": 3
+  },
+  {
+   "rotation": 1,
+   "position": 2,
+   "sat": 2,
+   "clips": [
+    "scene-0098",
+    "scene-0553"
+   ],
+   "miss": 0,
+   "false_alarm": 1,
+   "false_brake": 0,
+   "correct_alert": 1
+  },
+  {
+   "rotation": 1,
+   "position": 3,
+   "sat": 3,
+   "clips": [
+    "scene-0014",
+    "scene-0057"
+   ],
+   "miss": 1,
+   "false_alarm": 0,
+   "false_brake": 0,
+   "correct_alert": 2
+  },
+  {
+   "rotation": 2,
+   "position": 1,
+   "sat": 2,
+   "clips": [
+    "scene-0057",
+    "scene-0014"
+   ],
+   "miss": 1,
+   "false_alarm": 0,
+   "false_brake": 0,
+   "correct_alert": 2
+  },
+  {
+   "rotation": 2,
+   "position": 2,
+   "sat": 3,
+   "clips": [
+    "scene-0103",
+    "scene-0074"
+   ],
+   "miss": 0,
+   "false_alarm": 0,
+   "false_brake": 2,
+   "correct_alert": 3
+  },
+  {
+   "rotation": 2,
+   "position": 3,
+   "sat": 1,
+   "clips": [
+    "scene-0098",
+    "scene-0553"
+   ],
+   "miss": 0,
+   "false_alarm": 1,
+   "false_brake": 0,
+   "correct_alert": 1
+  },
+  {
+   "rotation": 3,
+   "position": 1,
+   "sat": 3,
+   "clips": [
+    "scene-0553",
+    "scene-0098"
+   ],
+   "miss": 0,
+   "false_alarm": 1,
+   "false_brake": 0,
+   "correct_alert": 1
+  },
+  {
+   "rotation": 3,
+   "position": 2,
+   "sat": 1,
+   "clips": [
+    "scene-0057",
+    "scene-0014"
+   ],
+   "miss": 1,
+   "false_alarm": 0,
+   "false_brake": 0,
+   "correct_alert": 2
+  },
+  {
+   "rotation": 3,
+   "position": 3,
+   "sat": 2,
+   "clips": [
+    "scene-0103",
+    "scene-0074"
+   ],
+   "miss": 0,
+   "false_alarm": 0,
+   "false_brake": 2,
+   "correct_alert": 3
+  }
+ ],
+ "confidence": {
+  "alert": {
+   "error": {
+    "n": 159,
+    "mean": 0.46,
+    "median": 0.537,
+    "q1": 0.179,
+    "q3": 0.702,
+    "min": 0.0,
+    "max": 0.943
+   },
+   "correct": {
+    "n": 209,
+    "mean": 0.697,
+    "median": 0.76,
+    "q1": 0.587,
+    "q3": 0.852,
+    "min": 0.0,
+    "max": 0.961
+   },
+   "auc_frames": 0.751,
+   "error_episode_means": {
+    "0074-a": 0.22,
+    "0074-b": 0.35,
+    "0098-a": 0.601
+   },
+   "n_correct_runs": 8,
+   "auc_episodes": 0.708
+  },
+  "cruise": {
+   "error": {
+    "n": 27,
+    "mean": 0.957,
+    "median": 1.0,
+    "q1": 0.992,
+    "q3": 1.0,
+    "min": 0.49,
+    "max": 1.0
+   },
+   "correct": {
+    "n": 858,
+    "mean": 0.96,
+    "median": 1.0,
+    "q1": 0.973,
+    "q3": 1.0,
+    "min": 0.494,
+    "max": 1.0
+   },
+   "auc_frames": 0.436,
+   "error_episode_means": {
+    "0057-b": 0.957
+   },
+   "n_correct_runs": 16,
+   "auc_episodes": 0.688
+  }
+ },
+ "confidence_with_reserves": {
+  "alert": {
+   "error": {
+    "n": 330,
+    "mean": 0.366,
+    "median": 0.413,
+    "q1": 0.013,
+    "q3": 0.634,
+    "min": 0.0,
+    "max": 0.959
+   },
+   "correct": {
+    "n": 536,
+    "mean": 0.718,
+    "median": 0.775,
+    "q1": 0.667,
+    "q3": 0.823,
+    "min": 0.0,
+    "max": 0.961
+   },
+   "auc_frames": 0.832,
+   "error_episode_means": {
+    "0074-a": 0.22,
+    "0074-b": 0.35,
+    "0098-a": 0.601,
+    "0094-a": 0.166,
+    "0916-a": 0.041,
+    "0916-c": 0.156,
+    "0045-a": 0.417,
+    "0045-b": 0.349
+   },
+   "n_correct_runs": 16,
+   "auc_episodes": 0.828
+  },
+  "cruise": {
+   "error": {
+    "n": 40,
+    "mean": 0.929,
+    "median": 0.994,
+    "q1": 0.951,
+    "q3": 1.0,
+    "min": 0.49,
+    "max": 1.0
+   },
+   "correct": {
+    "n": 1162,
+    "mean": 0.954,
+    "median": 1.0,
+    "q1": 0.967,
+    "q3": 1.0,
+    "min": 0.494,
+    "max": 1.0
+   },
+   "auc_frames": 0.559,
+   "error_episode_means": {
+    "0057-b": 0.957,
+    "0916-b": 0.87
+   },
+   "n_correct_runs": 24,
+   "auc_episodes": 0.688
+  }
+ }
+}

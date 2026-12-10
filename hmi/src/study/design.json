@@ -1,0 +1,13 @@
+{
+  "about": "User-study design, read by the study app (hmi/src/study/) and by tools/study_events.py. Six clips in three location-matched pairs (one reliable, one limited clip each). A block is one SAT level with the two clips of one pair. Rotation r (participant number n -> r = n mod 3) is a 3x3 Graeco-Latin square: in block position b the SAT level is (r + b) mod 3 + 1 and the pair is (2r + b) mod 3. Across the three rotations every pair meets every SAT level once, and every level and every pair takes every block position once. Inside a block the limited clip comes first when (r + b) is odd.",
+  "fps": 12,
+  "confidence_shown": true,
+  "hold": true,
+  "pairs": [
+    {"location": "boston-seaport", "reliable": "scene-0103", "limited": "scene-0074"},
+    {"location": "boston-seaport", "reliable": "scene-0553", "limited": "scene-0098"},
+    {"location": "singapore-onenorth", "reliable": "scene-0014", "limited": "scene-0057"}
+  ],
+  "practice_clip": "scene-0097",
+  "rotations": 3
+}

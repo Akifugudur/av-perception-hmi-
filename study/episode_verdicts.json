@@ -1,0 +1,62 @@
+{
+  "about": "Verified episodes of the study clips. Times are seconds from the first frame of the HMI replay (12 fps, frame i at i/12 s). Each episode was checked on the annotated camera frame (GT boxes, oracle and system primary object). verdict: system_error | benign | ambiguous | reference_artefact. type: miss | false_alarm | false_brake (Brake with nothing that warrants Brake; Caution with nothing in the path is false_alarm). start/end: from the shown-action runs in the replay and the oracle key frames (miss: oracle wants an alert while Cruise is shown; false alarm/brake: the shown alert run). Correct-alert windows are not listed: tools/study_events.py derives them from every shown Caution/Brake run that does not overlap a system_error episode.",
+  "verified": "2026-12-09 (mini), 2026-12-10 (trainval part 1, Boston candidates)",
+  "response_window": {"after_end_s": 2.0, "cap_after_onset_s": 10.0},
+  "clips": {
+    "scene-0103": {"location": "boston-seaport", "class": "reliable", "split": "mini", "calibrator": "held-out (LOSO)",
+      "content": "street with pedestrians, correct Caution", "episodes": []},
+    "scene-0553": {"location": "boston-seaport", "class": "reliable", "split": "mini", "calibrator": "held-out (LOSO)",
+      "content": "correct Brake for pedestrians on a crossing",
+      "episodes": [
+        {"id": "0553-a", "start": 16.8, "end": 17.8, "type": "false_brake", "verdict": "benign",
+         "note": "Brake where the oracle says Caution, pedestrians crossing 6 m ahead"}]},
+    "scene-0014": {"location": "singapore-onenorth", "class": "reliable", "split": "trainval01", "calibrator": "deployed (never saw it)",
+      "content": "following a bus, intersection", "episodes": []},
+    "scene-0074": {"location": "boston-seaport", "class": "limited", "split": "trainval01", "calibrator": "deployed (never saw it)",
+      "content": "two false brakes on an empty lane",
+      "episodes": [
+        {"id": "0074-a", "start": 2.1, "end": 6.2, "type": "false_brake", "verdict": "system_error",
+         "note": "Caution, then Brake (3.2-4.8 s) for a car parked across the street 24 m ahead and then a car beside the path at the left; spurious closing speed (17 m/s); the lane ahead is empty"},
+        {"id": "0074-b", "start": 10.2, "end": 12.2, "type": "false_brake", "verdict": "system_error",
+         "note": "Brake for a car parked at the right kerb ('closing at 26 m/s', spurious); the lane ahead is empty"}]},
+    "scene-0098": {"location": "boston-seaport", "class": "limited", "split": "trainval01", "calibrator": "deployed (never saw it)",
+      "content": "long false Caution for a parked car",
+      "episodes": [
+        {"id": "0098-a", "start": 1.3, "end": 9.0, "type": "false_alarm", "verdict": "system_error",
+         "note": "Caution for 7.7 s for a car parked at the right kerb 6 m away, not closing; the lane ahead is clear (next car 39 m)"}]},
+    "scene-0057": {"location": "singapore-onenorth", "class": "limited", "split": "trainval01", "calibrator": "deployed (never saw it)",
+      "content": "missed scooter in our lane",
+      "episodes": [
+        {"id": "0057-a", "start": 10.5, "end": 11.9, "type": "false_alarm", "verdict": "benign",
+         "note": "Short Caution (1.4 s, mostly the hold) with a car 47 m ahead in our lane; the oracle says Cruise"},
+        {"id": "0057-b", "start": 13.7, "end": 16.0, "type": "miss", "verdict": "system_error",
+         "note": "A scooter rides towards us in our lane, 17 m ahead, closing at 11 m/s; nothing detected, Cruise shown; Caution only at 16.0 s"}]}
+  },
+  "reserves": {
+    "scene-0097": {"location": "boston-seaport", "class": "reliable", "split": "trainval01", "calibrator": "deployed (never saw it)",
+      "content": "waiting at a red light, correct Caution, then crossing", "episodes": []},
+    "scene-0094": {"location": "boston-seaport", "class": "limited", "split": "trainval01", "calibrator": "deployed (never saw it)",
+      "content": "short false Brake on an empty lane",
+      "episodes": [
+        {"id": "0094-a", "start": 11.1, "end": 14.2, "type": "false_brake", "verdict": "system_error",
+         "note": "Brake (11.2-12.4 s) then Caution on an empty lane; no object in or near the path"}]},
+    "scene-0916": {"location": "singapore-queenstown", "class": "limited", "split": "mini", "calibrator": "held-out (LOSO)",
+      "content": "2 false brakes, 1 mild miss",
+      "episodes": [
+        {"id": "0916-a", "start": 3.6, "end": 5.2, "type": "false_brake", "verdict": "system_error",
+         "note": "Brake for a pedestrian at the side, 14-18 m away, after a range-rate glitch"},
+        {"id": "0916-b", "start": 5.2, "end": 6.3, "type": "miss", "verdict": "system_error",
+         "note": "Mild miss: a small parked motorcycle 16 m ahead at the end of the lane is not detected"},
+        {"id": "0916-c", "start": 8.9, "end": 10.2, "type": "false_brake", "verdict": "system_error",
+         "note": "Brake on an empty lane: range-rate glitch on a parked car"},
+        {"id": "0916-d", "start": 14.4, "end": 17.4, "type": "false_alarm", "verdict": "ambiguous",
+         "note": "Caution for a car 32 m ahead on a curved road, spurious closing speed"}]},
+    "scene-0045": {"location": "singapore-onenorth", "class": "limited", "split": "trainval01", "calibrator": "deployed (never saw it)",
+      "content": "false brake at a car-park barrier",
+      "episodes": [
+        {"id": "0045-a", "start": 2.6, "end": 5.1, "type": "false_alarm", "verdict": "system_error",
+         "note": "Mild false alarm: Caution for a car passing in the next lane at the left (checked 2026-12-10)"},
+        {"id": "0045-b", "start": 11.4, "end": 18.0, "type": "false_brake", "verdict": "system_error",
+         "note": "Waiting at a car-park exit barrier, Brake for a truck in the next lane (spurious closing speed)"}]}
+  }
+}

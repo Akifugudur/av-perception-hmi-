@@ -34,11 +34,15 @@ TABLES = ("scene", "sample", "sample_data", "calibrated_sensor", "sensor", "ego_
 class NuScenesLite:
     """Just enough of the nuScenes schema to replay one camera and one LiDAR."""
 
-    def __init__(self, dataroot: str | Path, version: str = "v1.0-mini") -> None:
+    def __init__(self, dataroot: str | Path, version: str | None = None) -> None:
         self.dataroot = Path(dataroot)
+        if version is None:  # the one v1.0-* folder (mini, or a trainval subset)
+            found = sorted(p.name for p in self.dataroot.glob("v1.0-*") if p.is_dir())
+            version = found[0] if len(found) == 1 else "v1.0-mini"
         meta = self.dataroot / version
         if not meta.is_dir():
             raise FileNotFoundError(f"{meta} not found: is --dataroot/--version right?")
+        self.meta = meta
         self.tables = {t: json.loads((meta / f"{t}.json").read_text()) for t in TABLES}
         self.by_token = {t: {r["token"]: r for r in rows} for t, rows in self.tables.items()}
 
@@ -133,7 +137,7 @@ def read_lidar_bin(path: Path) -> np.ndarray:
     return np.fromfile(path, dtype=np.float32).reshape(-1, 5)[:, :4]
 
 
-def convert(dataroot, scene: str, out: Path, version: str = "v1.0-mini", limit: int = 0) -> dict:
+def convert(dataroot, scene: str, out: Path, version: str | None = None, limit: int = 0) -> dict:
     from rosbags.rosbag2 import StoragePlugin, Writer
 
     ns = NuScenesLite(dataroot, version)
@@ -194,7 +198,7 @@ def convert(dataroot, scene: str, out: Path, version: str = "v1.0-mini", limit: 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dataroot", required=True)
-    p.add_argument("--version", default="v1.0-mini")
+    p.add_argument("--version", default=None, help="default: the one v1.0-* folder")
     p.add_argument("--scene", default="scene-0061")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--limit", type=int, default=0, help="only the first N messages (debug)")

@@ -61,7 +61,7 @@ def oracle_label(category: str):
 
 class Oracle:
     def __init__(self, ns: NuScenesLite) -> None:
-        meta = ns.dataroot / "v1.0-mini"
+        meta = ns.meta
         load = lambda t: json.loads((meta / f"{t}.json").read_text())  # noqa: E731
         cats = {c["token"]: c["name"] for c in load("category")}
         inst = {i["token"]: cats[i["category_token"]] for i in load("instance")}

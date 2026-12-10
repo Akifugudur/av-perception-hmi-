@@ -42,23 +42,55 @@ Times are seconds from the start of the scene.
 | 0757 | 11 s, 13 s | false alarm | Caution while waiting at an intersection with trucks crossing | benign |
 | 0796 | 18 s | false alarm (2 s) | Caution for a taxi merging in 3 to 5 m ahead. The oracle calls it "beside path". | reference artefact (the alert is right) |
 
-## Result
+Mini set result: reliable 0103, 0553, 0655, 0757, 0796 (day), 1077 (night, almost no
+events); limited with clear errors only **1100** (night) and **0916** (day); 0061 and
+1094 weak or ambiguous. Too few clear errors, and night only on the limited side.
 
-| Class | Scenes |
-|---|---|
-| Reliable | 0103, 0553, 0655, 0757, 0796 (day), 1077 (night, almost no events) |
-| Limited, clear errors | **1100** (night: 1 miss, 3 false brakes), **0916** (day: 2 false brakes, 1 mild miss) |
-| Limited, weak or ambiguous | 0061 (day), 1094 (night: 1 mild miss) |
+## trainval part 1 (85 scenes, verified 2026-12-10)
 
-Proposed set: reliable **0103, 0553, 0796**; limited **1100, 0916** and one of 0061 or 1094.
+Built with `tools/nuscenes_subset.py` (CAM_FRONT plus the LiDAR points the pipeline
+uses, 4.5 GB) and the same YOLO run (`detections_trainval01.json`). All 85 scenes are
+daytime, Singapore and Boston. None of them was used to fit the deployed calibrator
+(fitted on mini), so they are held out without a per-scene calibrator. scene-0061 is in
+both sets and stays excluded.
+
+`oracle_events.py` flags 60 of 85 scenes. The 49 error episodes in the 19 scenes with the
+most or longest errors were checked on the frame:
+
+| Scene | t | Tool says | What the video shows | Verdict |
+|---|---|---|---|---|
+| 0057 | 15 s | missed (3 s) | A scooter rides towards us in our lane, 17 m ahead, closing at 11 m/s; nothing detected, Cruise shown | **system error** (miss) |
+| 0045 | 12 s | false alarm (7 s) + over-brake | Waiting at a car-park exit barrier, Brake for a truck in the next lane ("closing at 8.5 m/s", spurious) | **system error** (false brake) |
+| 0030 | 4 s | missed (2 s) | Two motorcycles 21 m ahead in our lane; one is detected without a distance, Cruise shown | **system error** (mild miss) |
+| 0006 | 4 s | missed (3 s) | Person with a cart 19 m ahead in the lane; tracked, but certainty too low for Caution | ambiguous |
+| 0098 | 1 s | false alarm (7.5 s) | Caution for a car parked at the right kerb 6 m away | **system error** (mild false alarm) |
+| 0001, 0011 | 14-17 s | false alarm | Caution for a truck or object at the left edge while passing | mild false alarm |
+| 0022, 0026, 0031, 0035, 0053, 0071 | | missed | People on the pavement or grass, or a parked bicycle, at a bend | reference artefact |
+| 0044 | 4 s, 11 s | missed | An oncoming truck on a curve, a cyclist 38 m away | ambiguous |
+| 0017, 0030, 0044, 0071 | | over-brake | Brake for pedestrians crossing 12 m ahead, a truck turning across 13 m ahead, a loader | benign |
+
+Error-free scenes with alerts: 0060 and 0097 show Caution for almost the whole scene
+(waiting at an intersection), 0014 (following a bus, crossing an intersection) varies.
+
+## Proposed clip set (all daytime)
+
+| Clip | Class | Content | Calibrator |
+|---|---|---|---|
+| scene-0103 | reliable | street with pedestrians, correct Caution | held-out (LOSO) |
+| scene-0553 | reliable | correct Brake for pedestrians on a crossing | held-out (LOSO) |
+| scene-0014 | reliable | following a bus, intersection | deployed (never saw it) |
+| scene-0916 | limited | 2 false brakes, 1 mild miss | held-out (LOSO) |
+| scene-0057 | limited | missed scooter in our lane | deployed (never saw it) |
+| scene-0045 | limited | 7 s false brake at a barrier | deployed (never saw it) |
+
+Reserves: 0097 (reliable), 0030 and 0098 (limited, milder). The night scenes 1100 and
+1094 are not used, so lighting does not differ between the conditions.
 
 ## Open issues
 
-- Only two scenes have clear, visible errors. A third limited clip from the mini set is
-  weak. One nuScenes trainval blob (about 85 scenes) would give more choice through the
-  same pipeline.
-- Night appears only on the limited side, so reliability is confounded with lighting
-  unless 1077 (a night scene with no errors) is used as a reliable clip.
+- The limited clips differ in error type: one miss (0057), one false brake (0045), one
+  mixed (0916). Report trust and takeover per error type as well as per condition.
 - The behaviour score needs a reference action per event. For a verified system error,
   taking over is correct. For a correct alert, not taking over is correct. Use the
-  table above, not the raw tool output.
+  verdicts above, not the raw tool output.
+- Every clip should be watched once in the HMI replay before the pilot.

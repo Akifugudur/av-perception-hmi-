@@ -244,7 +244,49 @@ Whether drivers calibrate their trust better with the steady label or with the r
 flickering one is an empirical question. It is a study condition (`?hold=0`) next
 to the SAT level and the confidence display.
 
-## Running a study session
+## The user study app
+
+The planned study (preregistered, tag [`prereg-v1`](https://github.com/Akifugudur/av-perception-hmi-/releases/tag/prereg-v1),
+[`study/preregistration.md`](study/preregistration.md)) runs in the browser: six
+recorded nuScenes clips, three SAT levels within subjects, reliable vs limited clips
+within subjects. `?study` opens it:
+
+consent → demographics → instructions → practice clip → 3 blocks (one SAT level, two
+clips, STS-AD after each clip, NASA-TLX raw after the block) → done.
+
+| Part | Where |
+|---|---|
+| Clip set, verified errors, selection rule | [`study/clips.md`](study/clips.md), [`study/episode_verdicts.json`](study/episode_verdicts.json) |
+| Counterbalancing (3 rotations, Graeco-Latin square of SAT level × clip pair × position) | [`hmi/src/study/design.json`](hmi/src/study/design.json) |
+| Scorable events, response windows, shown confidence at errors | `tools/study_events.py` → [`study/analysis_prereg_checks.md`](study/analysis_prereg_checks.md) |
+| Participant flow, questionnaires, logging | `hmi/src/study/` (all wording in `questionnaires.ts`) |
+| Backend: random participant IDs, consent, answers, Space log, token-protected export | `backend/study_api.py` (FastAPI + SQLite) |
+| Second rater for the episode verdicts, Cohen's kappa | [`study/second_rater/`](study/second_rater/), `tools/rater_kappa.py` |
+
+Every Space press is stored with the replay frame on screen, so it can be placed in
+the preregistered response windows (`study_events.score_clip`). The backend stores no
+IP address: uvicorn runs without an access log, nginx has `access_log off` and strips
+the forwarding headers.
+
+```bash
+# development: backend on :8000, Vite proxies /api to it
+STUDY_EXPORT_TOKEN=dev-token uvicorn --app-dir backend study_api:create_app --factory --port 8000 --no-access-log
+cd hmi && npm run dev            # http://localhost:5173/?study
+
+# deployment (EU server): replays must exist in hmi/public/replay/ (make_replay_sequence.py)
+STUDY_EXPORT_TOKEN=... docker compose --profile study up -d study-web    # http://<host>:8090/?study
+curl -H "Authorization: Bearer $STUDY_EXPORT_TOKEN" "http://<host>:8090/api/export"            # all data, JSON
+curl -H "Authorization: Bearer $STUDY_EXPORT_TOKEN" "http://<host>:8090/api/export?format=csv&table=events"
+
+python tools/study_e2e.py --url "http://localhost:5173/?study" --api http://localhost:8000 --token dev-token
+# one full scripted participant in headless Chrome, then checks the export
+```
+
+The STS-AD items are placeholders until the verbatim wording from Holthausen et al.
+(2020), Table 1, is entered in `hmi/src/study/questionnaires.ts`; the app shows a red
+banner until then. Desktop only: small windows and touch-only devices are blocked.
+
+## Running a single study trial by link
 
 The HMI logs what a participant sees and does when the link has a participant id.
 One link holds one complete trial condition:
@@ -295,7 +337,7 @@ behaviour.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pytest                                   # core + converter, no ROS needed
+.venv/bin/pytest                                   # core, converter, study tools and backend, no ROS needed
 
 # ROS node integration tests (inside ROS 2 Jazzy):
 cd ros2_ws && colcon build && cd .. && source ros2_ws/install/setup.bash
@@ -318,7 +360,8 @@ ros2_ws/src/av_perception/
   test/  test_ros/             unit tests / in-process ROS integration tests
 tools/                         nuScenes → rosbag2 converter, existence calibration, demo/replay generators, GIF recorder, study log analysis
 hmi/                           React + TypeScript HMI (Vite), minimal rosbridge client
-study/                         clip selection rule, verified error episodes, held-out calibrators per clip
+study/                         clip set and selection rule, verified episodes, preregistration, second-rater kit
+backend/                       study backend (FastAPI + SQLite): sessions, questionnaires, interaction log, export
 docker/                        ROS image (Jazzy + YOLO)
 ```
 
@@ -334,7 +377,9 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
 - [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
 - [x] Asymmetric decision hysteresis: short alerts −92%, zero added delay to escalation
-- [ ] User study: hold vs. raw (`?hold=0`) for trust calibration
+- [x] Study design preregistered (`prereg-v1`): clip set, event definitions, response windows, analysis plan
+- [x] Study app: consent, demographics, 6 clips, STS-AD, NASA-TLX, takeover log, FastAPI backend with export
+- [ ] Pilot (15–18 Dec 2026) and data collection
 
 ## Disclaimer and licences
 

@@ -1,2 +1,4 @@
 node_modules
 dist
+# nuScenes replays: mounted at run time (docker-compose study-web), never baked into an image
+public/replay

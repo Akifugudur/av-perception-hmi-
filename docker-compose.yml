@@ -1,6 +1,7 @@
 # docker compose up            -> pipeline on data/bags/$SCENE + HMI on http://localhost:8080
 # docker compose --profile tools run --rm convert   -> nuScenes scene -> data/bags/$SCENE
 # GPU: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up
+# docker compose --profile study up study-web   -> user-study app on http://localhost:8090/?study
 services:
   ros:
     build:
@@ -61,3 +62,33 @@ services:
         --device ${DEVICE:-cpu} &&
         python3 tools/calibrate_existence.py fit --dataroot data/nuscenes
         --report data/calibration/report.json
+
+  # User study (study/preregistration.md): FastAPI + SQLite backend and the study app.
+  # The clip replays (hmi/public/replay/, not in git: nuScenes licence) are mounted.
+  # Set STUDY_EXPORT_TOKEN (and STUDY_ALLOWED_ORIGINS if the app is served elsewhere).
+  study-api:
+    profiles: ["study"]
+    build: ./backend
+    image: av-perception-hmi/study-api:latest
+    environment:
+      - STUDY_EXPORT_TOKEN=${STUDY_EXPORT_TOKEN:-}
+      - STUDY_ALLOWED_ORIGINS=${STUDY_ALLOWED_ORIGINS:-}
+    volumes:
+      - study-data:/data
+    restart: unless-stopped
+
+  study-web:
+    profiles: ["study"]
+    image: av-perception-hmi/hmi:latest
+    build: ./hmi
+    ports:
+      - "8090:80"
+    volumes:
+      - ./hmi/nginx.study.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./hmi/public/replay:/usr/share/nginx/html/replay:ro
+    depends_on:
+      - study-api
+    restart: unless-stopped
+
+volumes:
+  study-data:

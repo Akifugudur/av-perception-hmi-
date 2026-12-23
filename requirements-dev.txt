@@ -5,3 +5,7 @@ rosbags>=0.10,<0.11
 # Study backend tests (backend/)
 fastapi==0.115.6
 httpx==0.28.1
+# Study analysis (tools/study_analysis.py)
+pandas>=2.2,<4
+scipy>=1.14,<2
+statsmodels>=0.14.4,<0.16

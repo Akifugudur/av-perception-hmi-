@@ -260,6 +260,7 @@ clips, STS-AD after each clip, NASA-TLX raw after the block) → done.
 | Counterbalancing (3 rotations, Graeco-Latin square of SAT level × clip pair × position) | [`hmi/src/study/design.json`](hmi/src/study/design.json) |
 | Scorable events, response windows, shown confidence at errors | `tools/study_events.py` → [`study/analysis_prereg_checks.md`](study/analysis_prereg_checks.md) |
 | Participant flow, questionnaires, logging | `hmi/src/study/` (all wording in `questionnaires.ts`) |
+| Preregistered analysis: exclusions, scores, mixed models, report | `tools/study_analysis.py` |
 | Backend: random participant IDs, consent, answers, Space log, token-protected export | `backend/study_api.py` (FastAPI + SQLite) |
 | Second rater for the episode verdicts, Cohen's kappa | [`study/second_rater/`](study/second_rater/), `tools/rater_kappa.py` |
 
@@ -280,6 +281,9 @@ curl -H "Authorization: Bearer $STUDY_EXPORT_TOKEN" "http://<host>:8090/api/expo
 
 python tools/study_e2e.py --url "http://localhost:5173/?study" --api http://localhost:8000 --token dev-token
 # one full scripted participant in headless Chrome, then checks the export
+
+python tools/study_analysis.py data/study/export.json --out data/study/results   # report.md + scored tables
+python tools/study_analysis.py --simulate 18 --out data/study/simulated          # the same with made-up data
 ```
 
 The STS-AD items, anchors and reverse scoring are verbatim from Appendix J of Holthausen's

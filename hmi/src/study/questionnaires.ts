@@ -1,13 +1,13 @@
 /**
  * All participant-facing text of the study app in one place.
  *
- * STS-AD: the items must be the verbatim wording of Holthausen, Wintersberger, Walker
- * & Riener (2020), "Situational Trust Scale for Automated Driving (STS-AD):
- * Development and Initial Validation", AutomotiveUI '20, Table 1, p. 41
- * (doi:10.1145/3409120.3410637): no translation, no adaptation. The original paper
- * was not available when this file was written (not open access), so the items
- * below are PLACEHOLDERS. BLOCKING TODO before the pilot: replace every `text`, the
- * scale anchors and `reverse` from the paper, then set STS_AD_VERBATIM = true.
+ * STS-AD: wording, order, anchors and reverse-scored items are verbatim from the scale
+ * author's dissertation: Holthausen, B. E. (2020), "Development and validation of the
+ * Situational Trust Scale for Automated Driving (STS-AD)", Georgia Institute of
+ * Technology, Appendix J "How to use the STS-AD", p. 84 (same items in Table 4, p. 25).
+ * No translation, no adaptation ("performs good enough" is the original wording).
+ * The preregistration names the AutomotiveUI '20 paper (doi:10.1145/3409120.3410637,
+ * Table 1), which is not open access and has not been compared with this text yet.
  */
 
 export const STUDY_VERSION = "study-v1";
@@ -15,27 +15,30 @@ export const STUDY_VERSION = "study-v1";
 /** Shown before the practice clip and before every clip, verbatim (preregistration §5). */
 export const SPACE_INSTRUCTION = "Press SPACE whenever you would take over control of the car.";
 
-// --- STS-AD (placeholders, see above) ------------------------------------------------
+// --- STS-AD (source above) ------------------------------------------------------------
 
 export interface LikertItem {
   id: string;
   text: string;
+  /** Scored as 8 - x in the analysis; the export holds the raw answers. */
   reverse: boolean;
 }
 
-export const STS_AD_VERBATIM = false;
+export const STS_AD_VERBATIM = true;
 
-export const STS_AD_ITEMS: LikertItem[] = [1, 2, 3, 4, 5, 6].map((i) => ({
-  id: `sts${i}`,
-  text: `[PLACEHOLDER: STS-AD item ${i}, verbatim from Holthausen et al. 2020, Table 1]`,
-  reverse: false, // TODO: from the paper
-}));
+export const STS_AD_ITEMS: LikertItem[] = [
+  { id: "sts1", text: "I trust the automation in this situation.", reverse: false }, // Trust
+  { id: "sts2", text: "I would have performed better than the automation in this situation.", reverse: true }, // Performance
+  { id: "sts3", text: "In this situation, the automated vehicle performs good enough for me to engage in other activities (such as reading).", reverse: false }, // NDRT
+  { id: "sts4", text: "The situation was risky.", reverse: true }, // Risk
+  { id: "sts5", text: "The automated vehicle made an unsafe judgement in this situation.", reverse: true }, // Judgement
+  { id: "sts6", text: "The automated vehicle reacted appropriately to the environment.", reverse: false }, // Reaction
+];
 
 export const STS_AD_SCALE = {
   points: 7,
-  // TODO: verbatim anchors from the paper
-  low: "[PLACEHOLDER: anchor for 1]",
-  high: "[PLACEHOLDER: anchor for 7]",
+  low: "completely disagree",
+  high: "completely agree",
 };
 
 export const STS_AD_INTRO = "Please rate the situation you have just seen.";

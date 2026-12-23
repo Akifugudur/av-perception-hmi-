@@ -282,9 +282,10 @@ python tools/study_e2e.py --url "http://localhost:5173/?study" --api http://loca
 # one full scripted participant in headless Chrome, then checks the export
 ```
 
-The STS-AD items are placeholders until the verbatim wording from Holthausen et al.
-(2020), Table 1, is entered in `hmi/src/study/questionnaires.ts`; the app shows a red
-banner until then. Desktop only: small windows and touch-only devices are blocked.
+The STS-AD items, anchors and reverse scoring are verbatim from Appendix J of Holthausen's
+dissertation ([Georgia Tech, 2020](https://repository.gatech.edu/entities/publication/a8f22f1f-c0bb-49a1-b0f9-c7486199ef1c)).
+The preregistration names Table 1 of the AutomotiveUI '20 paper as the source; the two
+still have to be compared before the pilot. Desktop only: small windows and touch-only devices are blocked.
 
 ## Running a single study trial by link
 

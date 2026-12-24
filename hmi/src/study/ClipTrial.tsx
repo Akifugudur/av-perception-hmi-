@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CameraView } from "../components/CameraView";
 import { DecisionPanel } from "../components/DecisionPanel";
 import { SatLevel } from "../types";
-import { useDemoFrames } from "../useFrames";
+import { useClipPlayer } from "./clipPlayer";
 import { FPS } from "./design";
 import { SPACE_INSTRUCTION } from "./questionnaires";
 
@@ -22,7 +22,7 @@ interface Props {
  * logged with the replay frame on screen; clip time = frame / fps.
  */
 export function ClipTrial({ clip, sat, label, log, onEnd }: Props) {
-  const frame = useDemoFrames(`replay/${clip}.json`, false, 0, true);
+  const { frame, stats } = useClipPlayer(clip);
   const frameRef = useRef(frame);
   frameRef.current = frame;
   const t0 = useRef<number | null>(null);
@@ -61,7 +61,7 @@ export function ClipTrial({ clip, sat, label, log, onEnd }: Props) {
   useEffect(() => {
     if (!atEnd || ended.current) return;
     ended.current = true;
-    log("clip_end", snap());
+    log("clip_end", { ...snap(), ...stats.current });
     const id = window.setTimeout(onEnd, 800);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { actionVar, pct, prettyLabel } from "../format";
 import { Frame, SatLevel, TrackedObject } from "../types";
 
@@ -44,9 +45,16 @@ function RoadBackdrop({ w, h }: { w: number; h: number }) {
 export function CameraView({ frame, sat, showConfidence, simulated }: Props) {
   const { width: w, height: h, decision } = frame;
   const primary = decision?.primary_track_id ?? -1;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { bitmap } = frame;
+  // layout effect: the picture is painted in the same screen refresh as its boxes
+  useLayoutEffect(() => {
+    if (bitmap?.width) canvas.current?.getContext("2d", { alpha: false })?.drawImage(bitmap, 0, 0, w, h);
+  }, [bitmap, w, h]);
   return (
     <div className="camera" style={{ aspectRatio: `${w} / ${h}` }}>
       {frame.imageUrl && <img src={frame.imageUrl} alt="Front camera" />}
+      {bitmap && <canvas ref={canvas} width={w} height={h} role="img" aria-label="Front camera" />}
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img"
         aria-label={`${frame.tracks.length} tracked objects`}>
         {simulated && <RoadBackdrop w={w} h={h} />}
@@ -71,7 +79,7 @@ export function CameraView({ frame, sat, showConfidence, simulated }: Props) {
       </svg>
       {simulated && <span className="demo-tag">Simulated scene</span>}
       {!simulated && frame.caption && <span className="demo-tag">{frame.caption}</span>}
-      {!simulated && !frame.imageUrl && <span className="demo-tag">No camera image</span>}
+      {!simulated && !frame.imageUrl && !bitmap && <span className="demo-tag">No camera image</span>}
     </div>
   );
 }

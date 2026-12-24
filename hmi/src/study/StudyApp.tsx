@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, downloadBackup, Session } from "./api";
+import { loadClip, useClipLoad } from "./clipPlayer";
 import { ClipTrial } from "./ClipTrial";
 import { sessionSteps, Step } from "./design";
 import {
@@ -60,6 +61,13 @@ export default function StudyApp() {
   useEffect(() => {
     if (session) localStorage.setItem(STATE_KEY, JSON.stringify({ session, step: stepIdx, seq: seq.current }));
   }, [session, stepIdx]);
+
+  // download the next clip while the participant reads or answers questions
+  useEffect(() => {
+    if (!session) return;
+    const next = steps.slice(stepIdx).find((s) => s.kind === "clip" || s.kind === "practice");
+    if (next && "clip" in next) loadClip(next.clip).promise.catch(() => undefined); // ClipGate shows errors
+  }, [session, steps, stepIdx]);
 
   const log = useCallback((type: string, data: Record<string, unknown>) => {
     // React StrictMode runs effects twice in development: drop exact repeats
@@ -157,7 +165,7 @@ export default function StudyApp() {
       const sat = step.kind === "clip" ? step.sat : 3;
       const label = isPractice ? "Practice clip" : `Clip ${step.index} of 6`;
       return (
-        <ClipGate key={`${step.kind}-${step.clip}`} label={label} onStart={() => log("clip_ready", { clip: step.clip })}>
+        <ClipGate key={`${step.kind}-${step.clip}`} clip={step.clip} label={label} onStart={() => log("clip_ready", { clip: step.clip })}>
           <ClipTrial clip={step.clip} sat={sat} label={label} onEnd={next}
             log={(type, data) => log(type, { ...data, practice: isPractice, block: step.kind === "clip" ? step.block : 0,
                                              cls: step.kind === "clip" ? step.cls : "practice" })} />
@@ -356,18 +364,23 @@ function TlxPage({ onSubmit, error }: { onSubmit: (a: Record<string, number>) =>
 }
 
 /** Shows a start button first, so every clip starts from a deliberate click (focus, audio-free). */
-function ClipGate({ label, onStart, children }: { label: string; onStart: () => void; children: ReactNode }) {
+function ClipGate({ clip, label, onStart, children }: { clip: string; label: string; onStart: () => void; children: ReactNode }) {
   const [go, setGo] = useState(false);
+  const load = useClipLoad(clip);
   if (go) return <>{children}</>;
   return (
     <div className="study-page">
       <h1>{label}</h1>
       <p className="study-instruction">{SPACE_INSTRUCTION}</p>
-      <button className="study-btn" autoFocus onClick={(e) => {
+      <button className="study-btn" disabled={!load.ready} onClick={(e) => {
         (e.target as HTMLButtonElement).blur(); // Space must not press the button again
         onStart();
         setGo(true);
-      }}>Play the clip</button>
+      }}>{load.ready ? "Play the clip" : `Loading the clip… ${Math.round(load.progress * 100)}%`}</button>
+      {load.failed && (
+        <p className="study-error" role="alert">The clip could not be loaded. Please check your internet connection.{" "}
+          <button className="study-btn" onClick={load.retry}>Try again</button></p>
+      )}
     </div>
   );
 }

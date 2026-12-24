@@ -57,6 +57,7 @@ export interface CompressedImage {
 /** One coherent moment: an image and the tracks/decision computed on it. */
 export interface Frame {
   imageUrl: string | null;
+  bitmap?: ImageBitmap; // decoded picture (study clips), drawn instead of imageUrl
   width: number;
   height: number;
   tracks: TrackedObject[];

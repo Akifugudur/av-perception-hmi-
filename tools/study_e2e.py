@@ -136,7 +136,9 @@ def main():
                 log.append(title)
                 assert p.js(CLICK % "Continue")
             elif title.startswith("Clip") or title.startswith("Practice"):
-                assert p.js(CLICK % "Play the clip")
+                if not p.js(CLICK % "Play the clip"):  # still loading
+                    time.sleep(0.2)
+                    continue
             elif title.startswith("About the clip"):
                 p.js("document.querySelectorAll('table.likert tbody tr').forEach((tr, i) => tr.querySelectorAll('input')[(i * 2) % 7].click())")
                 time.sleep(0.3)
@@ -182,6 +184,8 @@ def main():
         print("demographics:", s["demographics"])
         print("questionnaires:", [(q["kind"], q["block"], q["sat"], q["clip"]) for q in qs])
         print("events:", len(evs), {t: sum(e["type"] == t for e in evs) for t in sorted({e["type"] for e in evs})})
+        ends = [e for e in evs if e["type"] == "clip_end"]
+        print("playback:", [(e["clip"], f"{e['frames_shown']}/{e['frame'] + 1}", f"max gap {e['max_gap_ms']} ms") for e in ends])
         print("takeovers:", [(e["clip"], e["sat"], e["block"], e["frame"], e["t_clip"], e["action"]) for e in tk])
         ok = (s["consent"] and s["demographics"] and s["completed"] and sum(q["kind"] == "sts_ad" for q in qs) == 6
               and sum(q["kind"] == "nasa_tlx" for q in qs) == 3 and len(tk) >= 12)

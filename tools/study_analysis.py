@@ -1,4 +1,4 @@
-"""Preregistered analysis of the study export (study/preregistration.md, v2, section 7).
+"""Preregistered analysis of the study export (study/preregistration.md, v3, section 7).
 
   curl -H "Authorization: Bearer $STUDY_EXPORT_TOKEN" http://<host>:8090/api/export > data/study/export.json
   python tools/study_analysis.py data/study/export.json --out data/study/results
@@ -8,8 +8,8 @@ Writes report.md and the scored tables (trust.csv, events.csv, presses.csv, tlx.
 clips.csv). Keep participant data in data/, which git ignores.
 
 Every rule here (exclusions, replayed clips, coding, estimation, tests) is stated in the
-preregistration. In short: trust is confirmatory (H1 = SAT, H2 = SAT x reliability);
-workload and behaviour are exploratory; error types are descriptive only. Linear models:
+preregistration. In short: trust is the primary outcome (H1 = joint SAT test, H2 = one
+contrast: trust separation at L3 minus L1); workload and behaviour are exploratory; error types are descriptive only. Linear models:
 REML with Kenward-Roger F tests. Logistic model: maximum likelihood with Gauss-Hermite
 quadrature and Wald tests. Response windows are read from
 study/analysis_prereg_checks.json, not recomputed.
@@ -34,6 +34,8 @@ STS_ITEMS = ("sts1", "sts2", "sts3", "sts4", "sts5", "sts6")
 STS_REVERSED = {"sts2", "sts4", "sts5"}  # as in hmi/src/study/questionnaires.ts (tested)
 TLX_ITEMS = ("mental", "physical", "temporal", "performance", "effort", "frustration")
 MAX_EXCLUDED_CLIPS = 2
+ALPHA = 0.05
+H2_TERM = "L3-L1 x reliable-limited"  # trust separation (reliable - limited) at L3 minus L1
 MIN_PARTICIPANTS = 6  # below this the models are not fitted
 
 
@@ -140,16 +142,25 @@ def design_matrix(df: pd.DataFrame, factor: str | None = None, high: str = "", l
     return X.astype(float)
 
 
-def _wald(b: np.ndarray, cov: np.ndarray, idx: list[int]) -> dict:
-    chi2 = float(b[idx] @ np.linalg.solve(cov[np.ix_(idx, idx)], b[idx]))
-    return {"chi2": chi2, "df": len(idx), "p": float(stats.chi2.sf(chi2, len(idx)))}
+def _wald(b: np.ndarray, cov: np.ndarray, L: np.ndarray) -> dict:
+    chi2 = float(L @ b @ np.linalg.solve(L @ cov @ L.T, L @ b))
+    return {"chi2": chi2, "df": len(L), "p": float(stats.chi2.sf(chi2, len(L)))}
+
+
+def holm(p: list[float]) -> list[float]:
+    """Holm-adjusted p values, in the order given."""
+    out, top = [0.0] * len(p), 0.0
+    for k, i in enumerate(sorted(range(len(p)), key=lambda i: p[i])):
+        top = max(top, min(1.0, (len(p) - k) * p[i]))
+        out[i] = top
+    return out
 
 
 def kenward_roger(X: np.ndarray, groups: np.ndarray, var_u: float, var_e: float) -> tuple:
     """Kenward & Roger (1997) for a random-intercept model, V = var_u ZZ' + var_e I.
 
-    Returns the adjusted covariance of the fixed effects and ``test(b, idx)``, the
-    adjusted F test that the coefficients ``idx`` are zero.
+    Returns the adjusted covariance of the fixed effects and ``test(b, L)``, the
+    adjusted F test that the contrasts ``L b`` (one per row of L) are zero.
     """
     g = pd.factorize(groups)[0]
     G = [(g[:, None] == g[None, :]).astype(float), np.eye(len(g))]
@@ -165,8 +176,8 @@ def kenward_roger(X: np.ndarray, groups: np.ndarray, var_u: float, var_e: float)
     inner = sum(W[i, j] * (Q[i][j] - P[i] @ Phi @ P[j]) for i in (0, 1) for j in (0, 1))
     adj = Phi + 2 * Phi @ inner @ Phi
 
-    def test(b: np.ndarray, idx: list[int]) -> dict:
-        q, L = len(idx), np.eye(X.shape[1])[idx]
+    def test(b: np.ndarray, L: np.ndarray) -> dict:
+        q = len(L)
         T = L.T @ np.linalg.solve(L @ Phi @ L.T, L) @ Phi
         M = [T @ Pi @ Phi for Pi in P]
         a1 = sum(W[i, j] * np.trace(M[i]) * np.trace(M[j]) for i in (0, 1) for j in (0, 1))
@@ -178,7 +189,7 @@ def kenward_roger(X: np.ndarray, groups: np.ndarray, var_u: float, var_e: float)
         var = 2 / q * (1 + c / d * B) / ((1 - (q - c) / d * B) ** 2 * (1 - (q + 2 - c) / d * B))
         ddf = 4 + (q + 2) / (q * var / (2 * E * E) - 1)
         scale = 1.0 if q == 1 else ddf / (E * (ddf - 2))  # exactly 1 in theory for q = 1
-        F = float(scale / q * b[idx] @ np.linalg.solve(adj[np.ix_(idx, idx)], b[idx]))
+        F = float(scale / q * (L @ b) @ np.linalg.solve(L @ adj @ L.T, L @ b))
         return {"F": F, "df": q, "ddf": float(ddf), "p": float(stats.f.sf(F, q, ddf))}
 
     return adj, test
@@ -187,18 +198,23 @@ def kenward_roger(X: np.ndarray, groups: np.ndarray, var_u: float, var_e: float)
 def _result(names: list[str], b, cov, sd_group: float, sd_resid: float | None, n: int, notes: list[str],
             kr_test=None) -> dict:
     b, cov = np.asarray(b, float), np.asarray(cov, float)
-    se = np.sqrt(np.diag(cov))
-    joint = kr_test or (lambda b, idx: _wald(b, cov, idx))
-    single = [joint(b, [i]) for i in range(len(b))]
-    z = [stats.t.ppf(0.975, s["ddf"]) if kr_test else stats.norm.ppf(0.975) for s in single]
+    eye = np.eye(len(b))
+    joint = kr_test or (lambda b, L: _wald(b, cov, L))
+
+    def contrast(v: np.ndarray) -> dict:
+        t, est, se = joint(b, v[None, :]), float(v @ b), math.sqrt(v @ cov @ v)
+        z = stats.t.ppf(0.975, t["ddf"]) if kr_test else stats.norm.ppf(0.975)
+        return {"b": est, "se": se, "lo": est - z * se, "hi": est + z * se, "p": t["p"]}
+
     sat = [i for i, c in enumerate(names) if c.startswith("SAT")]
     inter = [i for i, c in enumerate(names) if " x " in c]
-    tests = {"SAT": joint(b, sat)}
+    tests = {"SAT": joint(b, eye[sat])}
     if inter:
-        tests["SAT x " + names[inter[0]].split(" x ")[1]] = joint(b, inter)
-    return {"coef": {c: {"b": b[i], "se": se[i], "lo": b[i] - z[i] * se[i], "hi": b[i] + z[i] * se[i],
-                         "p": single[i]["p"]} for i, c in enumerate(names)},
-            "tests": tests, "sd_participant": sd_group, "sd_residual": sd_resid, "n_obs": n, "notes": notes}
+        tests["SAT x " + names[inter[0]].split(" x ")[1]] = joint(b, eye[inter])
+    pairs = {"L2-L1": contrast(eye[sat[0]]), "L3-L1": contrast(eye[sat[1]]), "L3-L2": contrast(eye[sat[1]] - eye[sat[0]])}
+    for r, p in zip(pairs.values(), holm([r["p"] for r in pairs.values()])):
+        r["p_holm"] = p
+    return {"coef": {c: contrast(eye[i]) for i, c in enumerate(names)}, "pairs": pairs, "tests": tests, "sd_participant": sd_group, "sd_residual": sd_resid, "n_obs": n, "notes": notes}
 
 
 def fit_lmm(y: pd.Series, X: pd.DataFrame, groups: pd.Series) -> dict:
@@ -321,7 +337,39 @@ def p_text(p: float) -> str:
     return "< .001" if p < 0.001 else f"{p:.3f}"
 
 
-def model_md(m: dict, logistic: bool = False) -> list[str]:
+def trust_separation(trust: pd.DataFrame) -> pd.DataFrame:
+    """Reliable minus limited clip, per participant (rows) and SAT level (columns)."""
+    w = trust.pivot(index=["pid", "sat"], columns="reliability", values="trust").reindex(columns=["reliable", "limited"])
+    return (w.reliable - w.limited).dropna().unstack("sat").reindex(columns=[1, 2, 3])
+
+
+def hypotheses_md(m: dict) -> list[str]:
+    """H1 and H2 (preregistration section 7): estimate and CI first, then the test."""
+    if "error" in m:
+        return []
+    sd = math.hypot(m["sd_participant"], m["sd_residual"])
+    est = lambda r: "{:.2f} [{:.2f}, {:.2f}]".format(r["b"], r["lo"], r["hi"])  # noqa: E731
+    d = lambda r: "{:.2f} [{:.2f}, {:.2f}]".format(*(r[k] / sd for k in ("b", "lo", "hi")))  # noqa: E731
+    h1, h2, omni = m["tests"]["SAT"], m["coef"][H2_TERM], m["tests"]["SAT x reliable-limited"]
+    L = ["**H1, SAT main effect** (joint test, 2 df): " +
+         f"F({h1['df']}, {h1['ddf']:.1f}) = {h1['F']:.2f}, p = {p_text(h1['p'])}", ""]
+    follow = h1["p"] < ALPHA
+    L += table(["Difference (average of both clip types)", "b [95% CI]", "d [95% CI]", "p (Holm)"],
+               [[k, est(r), d(r), p_text(r["p_holm"]) if follow else "not tested"] for k, r in m["pairs"].items()])
+    if not follow:
+        L += ["The pairs are not tested because the joint test is not significant.", ""]
+    L += [f"**H2, trust separation at L3 minus L1** (one contrast, two-sided): {est(h2)}, d = {d(h2)}, "
+          f"p = {p_text(h2['p'])}", "",
+          "H2 is " + ("supported: p < .05 and the estimate is positive." if h2["p"] < ALPHA and h2["b"] > 0 else
+                      "not supported" + (": the difference goes the other way." if h2["p"] < ALPHA else ".")), "",
+          f"Additional, not part of H2: L2 minus L1 {est(m['coef']['L2-L1 x reliable-limited'])}; joint interaction test "
+          f"F({omni['df']}, {omni['ddf']:.1f}) = {omni['F']:.2f}, p = {p_text(omni['p'])} (exploratory).", "",
+          "No correction for two tests (familywise error up to about 10%): read a significant result as an indication, "
+          "not as confirmation. A non-significant result does not show that there is no effect.", ""]
+    return L
+
+
+def model_md(m: dict, logistic: bool = False, tests: bool = True) -> list[str]:
     if "error" in m:
         return [f"*{m['error']}*", ""]
     sd = None if logistic else math.hypot(m["sd_participant"], m["sd_residual"])
@@ -331,11 +379,11 @@ def model_md(m: dict, logistic: bool = False) -> list[str]:
             size = "" if c == "Intercept" else "{:.2f} [{:.2f}, {:.2f}]".format(*(math.exp(r[k]) for k in ("b", "lo", "hi")))
         else:
             size = "" if c == "Intercept" else "{:.2f} [{:.2f}, {:.2f}]".format(*(r[k] / sd for k in ("b", "lo", "hi")))
-        rows.append([c, f"{r['b']:.2f}", f"[{r['lo']:.2f}, {r['hi']:.2f}]", p_text(r["p"]), size])
-    L = table(["Term", "b", "95% CI", "p", "odds ratio" if logistic else "d (b / total SD)"], rows)
+        rows.append([c, f"{r['b']:.2f}", f"[{r['lo']:.2f}, {r['hi']:.2f}]", size] + ([p_text(r["p"])] if tests else []))
+    L = table(["Term", "b", "95% CI", "odds ratio" if logistic else "d (b / total SD)"] + ["p"] * tests, rows)
     L += [f"- Joint test {k}: " + (f"F({t['df']}, {t['ddf']:.1f}) = {t['F']:.2f}" if "F" in t else
                                    f"χ²({t['df']}) = {t['chi2']:.2f}") + f", p = {p_text(t['p'])}"
-          for k, t in m["tests"].items()]
+          for k, t in m["tests"].items() if tests]
     L.append(f"- {m['n_obs']} observations, participant SD {m['sd_participant']:.2f}"
              + ("" if logistic else f", residual SD {m['sd_residual']:.2f}"))
     return L + [f"- Note: {n}" for n in m["notes"]] + [""]
@@ -364,15 +412,19 @@ def report(t: dict, m: dict, simulated: bool = False) -> str:
             f"{c.replace('_', ' ')}: " + ", ".join(f"{k} {n}" for k, n in kept[c].value_counts().items())
             for c in ("gender", "km_per_year", "adas_experience", "automated_driving_experience") if c in kept))
     sats = (1, 2, 3)
-    L += ["", "## Trust (STS-AD, 1-7, higher = more trust): confirmatory", "",
-          "H1 = joint test SAT. H2 = joint test SAT x reliability; the predicted direction is L3-L1 x "
-          "reliable-limited > 0. alpha = .05.", "", "Mean (SD) per cell.", ""]
+    L += ["", "## Trust (STS-AD, 1-7, higher = more trust): primary outcome", "",
+          "Mean (SD) per cell.", ""]
     tr = t["trust"]
     L += table(["Clip", "L1", "L2", "L3"], [[rel] + [mean_sd(tr[(tr.reliability == rel) & (tr.sat == s)].trust) for s in sats]
                                              for rel in ("reliable", "limited")])
-    L += ["`trust ~ sat * reliability + position + (1 | participant)`", ""] + model_md(m["trust"])
+    sep = trust_separation(tr)
+    L += ["Trust separation (reliable minus limited clip, per participant), mean (SD): "
+          + ", ".join(f"L{s} {mean_sd(sep[s].dropna())}" for s in sats), ""]
+    L += ["`trust ~ sat * reliability + position + (1 | participant)`", ""] + hypotheses_md(m["trust"])
+    L += ["All coefficients:", ""] + model_md(m["trust"], tests=False)
     if "trust_no_replay" in m:
-        L += ["Sensitivity: without clips that were played more than once.", ""] + model_md(m["trust_no_replay"])
+        L += ["Sensitivity: without clips that were played more than once.", ""] + (hypotheses_md(m["trust_no_replay"])
+                                                                                          or model_md(m["trust_no_replay"]))
     L += ["## Takeover behaviour: exploratory", "", "Share of events with a Space press, and median RT over the participants' medians.", ""]
     rows = []
     for typ in EVENT_TYPES:

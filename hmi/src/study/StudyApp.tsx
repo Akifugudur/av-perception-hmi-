@@ -81,7 +81,7 @@ export default function StudyApp() {
     // keep the counter: after a reload a reused seq would be dropped by the server as a retry
     const state = loadSaved();
     if (state) localStorage.setItem(STATE_KEY, JSON.stringify({ ...state, seq: seq.current }));
-    // sent at once, so a playback cut off by a reload is on record (preregistration v2, section 7)
+    // sent at once, so a playback cut off by a reload is on record (preregistration, section 7)
     if (SEND_NOW.has(type)) void flushRef.current();
   }, []);
 

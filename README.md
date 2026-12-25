@@ -246,7 +246,7 @@ to the SAT level and the confidence display.
 
 ## The user study app
 
-The planned study (preregistered, tag [`prereg-v2`](https://github.com/Akifugudur/av-perception-hmi-/releases/tag/prereg-v2),
+The planned study (preregistered, tag [`prereg-v3`](https://github.com/Akifugudur/av-perception-hmi-/releases/tag/prereg-v3),
 [`study/preregistration.md`](study/preregistration.md)) runs in the browser: six
 recorded nuScenes clips, three SAT levels within subjects, reliable vs limited clips
 within subjects. `?study` opens it:
@@ -383,7 +383,7 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
 - [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
 - [x] Asymmetric decision hysteresis: short alerts −92%, zero added delay to escalation
-- [x] Study design preregistered (`prereg-v1`, replaced by `prereg-v2` before data collection): clip set, event definitions, response windows, analysis plan
+- [x] Study design preregistered (`prereg-v1`, replaced by `prereg-v3` before data collection): clip set, event definitions, response windows, analysis plan
 - [x] Study app: consent, demographics, 6 clips, STS-AD, NASA-TLX, takeover log, FastAPI backend with export
 - [ ] Pilot and data collection (January 2027, after the ethics answer)
 

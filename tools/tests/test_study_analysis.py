@@ -6,8 +6,9 @@ import pandas as pd
 import pytest
 
 from study_analysis import (
-    ROOT, STS_ITEMS, STS_REVERSED, TLX_ITEMS, design_matrix, fit_lmm, fit_mixed_logit, kenward_roger, load_events, main,
+    ROOT, STS_ITEMS, STS_REVERSED, TLX_ITEMS, design_matrix, fit_lmm, fit_mixed_logit, holm, load_events, main,
     models, playbacks, report, rm_anova, score_export, simulate, sts_score,
+    trust_separation,
 )
 
 DESIGN = json.loads((ROOT / "hmi/src/study/design.json").read_text(encoding="utf-8"))
@@ -81,6 +82,47 @@ def test_kenward_roger_is_the_exact_f_test_in_balanced_data():
     kr = m["tests"]["SAT"]
     assert kr["ddf"] == pytest.approx(33, abs=0.01)
     assert (kr["F"], kr["p"]) == pytest.approx((float(f.fvalue), float(f.pvalue)), rel=1e-3)
+
+
+def test_holm():
+    assert holm([0.04, 0.01, 0.03]) == pytest.approx([0.06, 0.03, 0.06])
+
+
+def trust_with(l2, l3, seed=5):
+    """Simulated trust scores with extra separation (reliable - limited) at L2 and L3."""
+    t = score_export(simulate(18, DESIGN, EVENTS, seed=seed), DESIGN, EVENTS)
+    side = np.where(t["trust"].reliability == "reliable", 0.5, -0.5)
+    t["trust"]["trust"] += side * t["trust"].sat.map({1: 0.0, 2: l2, 3: l3})
+    return t
+
+
+def test_h2_is_the_difference_of_the_separations():
+    """Balanced data: the contrast is the mean separation at L3 minus L1."""
+    t = trust_with(0.5, 1.0)
+    sep, m = trust_separation(t["trust"]), models(t)
+    assert sep.shape == (18, 3)
+    assert m["trust"]["coef"]["L3-L1 x reliable-limited"]["b"] == pytest.approx((sep[3] - sep[1]).mean(), abs=1e-3)
+    assert "H2 is supported" in report(t, m)
+
+
+def test_h2_needs_l3_and_the_right_direction():
+    t = trust_with(3.0, 0.0)  # only L2 differs: joint interaction test significant, H2 not
+    m = models(t)
+    assert m["trust"]["tests"]["SAT x reliable-limited"]["p"] < 0.001
+    assert "H2 is not supported." in report(t, m)
+    t = trust_with(0.0, -3.0)
+    assert "the difference goes the other way" in report(t, models(t))
+
+
+def test_pairs_only_after_a_significant_joint_test():
+    t = score_export(simulate(18, DESIGN, EVENTS, trust_sat=1.0), DESIGN, EVENTS)
+    m = models(t)
+    c, p = m["trust"]["coef"], m["trust"]["pairs"]
+    assert p["L3-L2"]["b"] == pytest.approx(c["SAT L3-L1"]["b"] - c["SAT L2-L1"]["b"])
+    assert "not tested" not in report(t, m)
+    t = score_export(simulate(18, DESIGN, EVENTS), DESIGN, EVENTS)
+    m = models(t)
+    assert (m["trust"]["tests"]["SAT"]["p"] >= 0.05) == ("| not tested |" in report(t, m))
 
 
 def test_rm_anova():

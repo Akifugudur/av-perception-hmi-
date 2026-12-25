@@ -1,18 +1,27 @@
 # Preregistration: transparent AV HMI, trust and takeover behaviour
 
-**Version 2, 2026-12-25.** This version replaces version 1 (2026-12-10, tag `prereg-v1`)
-before any data collection: no pilot or main-study participant has taken part. Frozen with
-git tag `prereg-v2`. Changes after this tag are listed under "Deviations" with a date and
-a reason.
+**Version 3, 2026-12-25.** This version replaces version 2 (2026-12-25, tag `prereg-v2`) and
+version 1 (2026-12-10, tag `prereg-v1`) before any data collection: no pilot or main-study
+participant has taken part. Frozen with git tag `prereg-v3`. Changes after this tag are
+listed under "Deviations" with a date and a reason.
 
 **Planned dates:** pilot (2-3 people) by 6-8 January 2027, main study 9-25 January 2027.
 Neither starts before the university has answered the ethics question. Pilot data are not
 part of the analysed sample.
 
-**Changes from version 1** (design, clips, events, windows and instruction are unchanged):
+**Changes from version 2** (only the trust hypotheses, section 7):
+
+1. H2 is now one contrast with 1 df (trust separation at L3 minus L1), two-sided, with a
+   required direction. In version 2 it was the joint interaction test with 2 df.
+2. "Trust separation" is defined.
+3. H1: pairwise comparisons only after a significant joint test, with Holm correction.
+4. Wording on multiplicity and on the interpretation of the results. The trust model is
+   called primary, no longer confirmatory.
+
+**Changes from version 1 to version 2** (design, clips, events, windows and instruction are unchanged):
 
 1. Version 1 contradicted itself: section 7 planned a test for behaviour, section 9 called
-   behaviour descriptive. Now the trust model is confirmatory; the workload and behaviour
+   behaviour descriptive. Now the trust model is the primary analysis; the workload and behaviour
    models are secondary and exploratory (section 7).
 2. Kenward-Roger tests for both linear mixed models instead of unspecified tests; a
    repeated-measures ANOVA as a sensitivity analysis for workload (section 7).
@@ -122,21 +131,34 @@ Repeated presses in one window count once for "responded".
 
 ## 7. Analysis plan
 
-The analysis is `tools/study_analysis.py` as of tag `prereg-v2`.
+The analysis is `tools/study_analysis.py` as of tag `prereg-v3`.
 
-**Confirmatory: trust** (STS-AD, one score per clip), alpha = .05:
+**Primary: trust** (STS-AD, one score per clip):
 `trust ~ sat * reliability + position + (1 | participant)`
 
-- **H1:** main effect of SAT level, non-directional. Joint test of the two SAT terms.
-- **H2:** SAT x reliability interaction. Joint test of the two interaction terms. The
-  prediction is that the difference in trust between reliable and limited clips is larger
-  at L3 than at L1; H2 counts as supported only if the joint test is significant and the
-  L3-L1 interaction estimate is positive.
-- H1 and H2 are two separate hypotheses, each tested at .05 without correction. Single
-  coefficients (L2-L1, L3-L1) are reported with 95% CIs to describe a joint effect.
+- **H1, main effect of SAT level**, non-directional: joint test of the two SAT terms (2 df).
+  Only if it is significant, the pairs L2-L1, L3-L1 and L3-L2 are tested as a follow-up,
+  with Holm correction. Their estimates and (unadjusted) 95% CIs are always reported.
+- **H2, trust separation.** Trust separation = trust score of the reliable clip minus trust
+  score of the limited clip, per participant and SAT level. H2 is tested with one contrast
+  (1 df): the separation at L3 minus the separation at L1. This is the L3-L1 x
+  reliability coefficient of the model. The test is two-sided at .05. H2 is supported only
+  if the contrast is significant **and** positive (larger separation at L3).
+- L2 is not part of H2. The separation at L2 is reported descriptively, and the joint
+  interaction test (2 df) as an additional, exploratory result. If it is significant while
+  the H2 contrast is not (for example because the separation is largest at L2), H2 is not
+  supported.
 
-**Secondary and exploratory:** estimates with 95% CIs. p values are reported, but single
-significant results are not interpreted as confirmatory claims.
+H1 and H2 are each tested at alpha = .05 (two-sided) without correction for multiplicity.
+The study is small (N = 18) and exploratory, and a correction would further reduce power.
+The familywise error rate of the two tests can therefore reach about 10%, and significant
+results are interpreted as indications, not as confirmation. Non-significant results are
+not interpreted as absence of an effect.
+
+Results are reported with the estimate, effect size and 95% CI first and the p value after them.
+
+**Secondary:** estimates with 95% CIs. p values are reported, but single significant
+results are not interpreted as support for a hypothesis.
 
 - **Workload (H3)** (NASA-TLX raw, one score per block): `tlx ~ sat + position + (1 | participant)`.
   Sensitivity: repeated-measures ANOVA over SAT with Greenhouse-Geisser correction.
@@ -161,11 +183,14 @@ significant results are not interpreted as confirmatory claims.
 
 **Check of the tests before data.** Simulated data with N = 18 and no SAT effect, share of
 runs with p < .05. Linear models with Kenward-Roger, 3000 runs (Monte Carlo SE 0.4 points):
-trust SAT 4.7%, trust SAT x reliability 4.8%, workload SAT 4.8% (5.6% when participants do
+trust H1 4.7%, trust H2 contrast 4.8% (joint interaction test 4.8%), workload SAT 4.8% (5.6% when participants do
 not differ at all in workload), workload ANOVA 4.2-4.4%. The version 1 script used Wald
 tests, which gave 7.8% for workload (600 runs). Behaviour with Wald tests, 600 runs:
 4.4% and 4.2%. The Kenward-Roger results agree with the R package pbkrtest on two
-unbalanced simulated data sets.
+unbalanced simulated data sets. With a simulated separation that grows evenly from L1 to L3,
+the H2 contrast was significant in 78% of the runs and the joint interaction test in 67%. The
+size and noise of that effect are made up, so this compares the two tests; it is not a
+power estimate for the study.
 
 **By error type: descriptive only.** Reported separately: response rate and median RT
 for misses (safety-critical), disagreement rate for false alarms and for false brakes
@@ -190,7 +215,7 @@ for misses cannot come from the bar.
   2 of 6 clips are excluded.
 - A clip that was started more than once gets **no behaviour score** (events, RT and
   unprompted takeovers), because a second viewing is not comparable to a first one. Its
-  trust score stays in the confirmatory model; a sensitivity analysis repeats the trust
+  trust score stays in the primary model; a sensitivity analysis repeats the trust
   model without these clips. Such a clip does not count as excluded in the 2-of-6 rule.
 - NASA-TLX is kept for a block with an excluded or replayed clip.
 - A questionnaire with a missing item is not scored.
@@ -211,7 +236,7 @@ does not change after this rating.
 - The only clear miss is in a Singapore (left-hand traffic) clip.
 - Recorded clips: the participant cannot actually take over; Space is a stated intention.
 - N = 15-18: power only for large effects. The behaviour and workload models are
-  exploratory, and behaviour by error type is descriptive.
+  secondary, and behaviour by error type is descriptive.
 - The clips are 12 frames per second, the rate of the nuScenes camera, so the motion is
   less smooth than in normal video. This is the same in all conditions.
 
@@ -222,4 +247,4 @@ questionnaires inside the app. Export only with a server token.
 
 ## Deviations
 
-None (version 2, 2026-12-25).
+None (version 3, 2026-12-25).

@@ -246,7 +246,7 @@ to the SAT level and the confidence display.
 
 ## The user study app
 
-The planned study (preregistered, tag [`prereg-v1`](https://github.com/Akifugudur/av-perception-hmi-/releases/tag/prereg-v1),
+The planned study (preregistered, tag [`prereg-v2`](https://github.com/Akifugudur/av-perception-hmi-/releases/tag/prereg-v2),
 [`study/preregistration.md`](study/preregistration.md)) runs in the browser: six
 recorded nuScenes clips, three SAT levels within subjects, reliable vs limited clips
 within subjects. `?study` opens it:
@@ -286,10 +286,11 @@ python tools/study_analysis.py data/study/export.json --out data/study/results  
 python tools/study_analysis.py --simulate 18 --out data/study/simulated          # the same with made-up data
 ```
 
-The STS-AD items, anchors and reverse scoring are verbatim from Appendix J of Holthausen's
-dissertation ([Georgia Tech, 2020](https://repository.gatech.edu/entities/publication/a8f22f1f-c0bb-49a1-b0f9-c7486199ef1c)).
-The preregistration names Table 1 of the AutomotiveUI '20 paper as the source; the two
-still have to be compared before the pilot. Desktop only: small windows and touch-only devices are blocked.
+The STS-AD items are worded as in Table 1 of Holthausen et al. (2020,
+[AutomotiveUI '20](https://doi.org/10.1145/3409120.3410637)); the scale anchors and reverse scoring
+are from Appendix J of Holthausen's dissertation
+([Georgia Tech, 2020](https://repository.gatech.edu/entities/publication/a8f22f1f-c0bb-49a1-b0f9-c7486199ef1c)).
+Desktop only: small windows and touch-only devices are blocked.
 
 ## Running a single study trial by link
 
@@ -382,9 +383,9 @@ docker/                        ROS image (Jazzy + YOLO)
 - [x] Platt calibrator fitted on nuScenes annotations, ECE 0.102 → 0.021 on held-out scenes
 - [ ] Re-fit on the full nuScenes trainval split and test on its val scenes
 - [x] Asymmetric decision hysteresis: short alerts −92%, zero added delay to escalation
-- [x] Study design preregistered (`prereg-v1`): clip set, event definitions, response windows, analysis plan
+- [x] Study design preregistered (`prereg-v1`, replaced by `prereg-v2` before data collection): clip set, event definitions, response windows, analysis plan
 - [x] Study app: consent, demographics, 6 clips, STS-AD, NASA-TLX, takeover log, FastAPI backend with export
-- [ ] Pilot (15–18 Dec 2026) and data collection
+- [ ] Pilot and data collection (January 2027, after the ethics answer)
 
 ## Disclaimer and licences
 

@@ -67,6 +67,7 @@ def main():
     ap.add_argument("--token", required=True)
     ap.add_argument("--shots", default="e2e_shots")
     ap.add_argument("--chrome", default=None)
+    ap.add_argument("--reload", action="store_true", help="reload the page once in the middle of clip 2")
     a = ap.parse_args()
     shots = Path(a.shots)
     shots.mkdir(exist_ok=True)
@@ -91,6 +92,7 @@ def main():
         log = []
         clips_seen = []
         n_shot = 0
+        reloaded = False
         t_end = time.time() + 600
         while time.time() < t_end:
             title = h1()
@@ -102,6 +104,12 @@ def main():
                 pressed = []
                 while p.js("!!document.querySelector('.study-clip')"):
                     el = time.time() - start
+                    if a.reload and not reloaded and label.startswith("Clip 2") and el > 8:
+                        reloaded = True
+                        p.cmd("Page.reload")
+                        time.sleep(3)
+                        log.append("reloaded the page")
+                        break
                     if (el > 5 and len(pressed) == 0) or (el > 14.5 and len(pressed) == 1):
                         p.space()
                         pressed.append(round(el, 1))
@@ -189,6 +197,9 @@ def main():
         print("takeovers:", [(e["clip"], e["sat"], e["block"], e["frame"], e["t_clip"], e["action"]) for e in tk])
         ok = (s["consent"] and s["demographics"] and s["completed"] and sum(q["kind"] == "sts_ad" for q in qs) == 6
               and sum(q["kind"] == "nasa_tlx" for q in qs) == 3 and len(tk) >= 12)
+        starts = [e["clip"] for e in evs if e["type"] == "clip_start" and not e.get("practice")]
+        print("clip starts:", {c: starts.count(c) for c in starts})
+        ok = ok and sorted(starts.count(c) for c in set(starts)) == [1] * 5 + [2 if a.reload else 1]
         print("E2E", "OK" if ok else "FAILED")
         return 0 if ok else 1
     finally:

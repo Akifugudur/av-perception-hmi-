@@ -32,6 +32,8 @@ function loadSaved(): Saved | null {
   }
 }
 
+const SEND_NOW = new Set(["resume", "clip_start", "takeover", "clip_end"]);
+
 /** Desktop only: a wide enough window and a fine pointer (mouse/trackpad) with a keyboard. */
 function isDesktop() {
   const fine = window.matchMedia?.("(any-pointer: fine)").matches ?? true;
@@ -76,8 +78,14 @@ export default function StudyApp() {
     lastKey.current = key;
     seq.current += 1;
     pending.current.push({ seq: seq.current, type, wall: new Date().toISOString(), ...data });
+    // keep the counter: after a reload a reused seq would be dropped by the server as a retry
+    const state = loadSaved();
+    if (state) localStorage.setItem(STATE_KEY, JSON.stringify({ ...state, seq: seq.current }));
+    // sent at once, so a playback cut off by a reload is on record (preregistration v2, section 7)
+    if (SEND_NOW.has(type)) void flushRef.current();
   }, []);
 
+  const flushRef = useRef<() => Promise<void>>(async () => undefined);
   const flush = useCallback(async () => {
     if (!session || pending.current.length === 0) return;
     const batch = pending.current;
@@ -89,6 +97,7 @@ export default function StudyApp() {
       setFailed((n) => n + 1);
     }
   }, [session]);
+  flushRef.current = flush;
 
   useEffect(() => {
     if (saved && session) log("resume", { step: stepIdx });

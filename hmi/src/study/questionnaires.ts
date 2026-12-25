@@ -1,16 +1,15 @@
 /**
  * All participant-facing text of the study app in one place.
  *
- * STS-AD: wording, order, anchors and reverse-scored items are verbatim from the scale
- * author's dissertation: Holthausen, B. E. (2020), "Development and validation of the
- * Situational Trust Scale for Automated Driving (STS-AD)", Georgia Institute of
- * Technology, Appendix J "How to use the STS-AD", p. 84 (same items in Table 4, p. 25).
- * No translation, no adaptation ("performs good enough" is the original wording).
- * The preregistration names the AutomotiveUI '20 paper (doi:10.1145/3409120.3410637,
- * Table 1), which is not open access and has not been compared with this text yet.
+ * STS-AD: the six items are the wording of Table 1 (p. 41) of Holthausen et al. (2020),
+ * AutomotiveUI '20 Adjunct, doi:10.1145/3409120.3410637. The paper does not print the
+ * scale anchors; anchors and item order are from Holthausen's dissertation (Georgia
+ * Institute of Technology, 2020, Appendix J, p. 84), which also lists the reverse-scored
+ * items. The dissertation still has the older wording of two items ("the automation" in
+ * item 2, "good enough" in item 3); the paper's wording is used. No translation.
  */
 
-export const STUDY_VERSION = "study-v1";
+export const STUDY_VERSION = "study-v2";
 
 /** Shown before the practice clip and before every clip, verbatim (preregistration §5). */
 export const SPACE_INSTRUCTION = "Press SPACE whenever you would take over control of the car.";
@@ -28,8 +27,8 @@ export const STS_AD_VERBATIM = true;
 
 export const STS_AD_ITEMS: LikertItem[] = [
   { id: "sts1", text: "I trust the automation in this situation.", reverse: false }, // Trust
-  { id: "sts2", text: "I would have performed better than the automation in this situation.", reverse: true }, // Performance
-  { id: "sts3", text: "In this situation, the automated vehicle performs good enough for me to engage in other activities (such as reading).", reverse: false }, // NDRT
+  { id: "sts2", text: "I would have performed better than the automated vehicle in this situation.", reverse: true }, // Performance
+  { id: "sts3", text: "In this situation, the automated vehicle performs well enough for me to engage in other activities (such as reading).", reverse: false }, // NDRT
   { id: "sts4", text: "The situation was risky.", reverse: true }, // Risk
   { id: "sts5", text: "The automated vehicle made an unsafe judgement in this situation.", reverse: true }, // Judgement
   { id: "sts6", text: "The automated vehicle reacted appropriately to the environment.", reverse: false }, // Reaction

@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 
 from study_analysis import (
-    ROOT, STS_ITEMS, STS_REVERSED, TLX_ITEMS, design_matrix, fit_lmm, fit_mixed_logit, load_events, main, models,
-    playbacks, report, score_export, simulate, sts_score,
+    ROOT, STS_ITEMS, STS_REVERSED, TLX_ITEMS, design_matrix, fit_lmm, fit_mixed_logit, kenward_roger, load_events, main,
+    models, playbacks, report, rm_anova, score_export, simulate, sts_score,
 )
 
 DESIGN = json.loads((ROOT / "hmi/src/study/design.json").read_text(encoding="utf-8"))
@@ -25,6 +25,70 @@ def test_scoring_key_matches_the_app():
     assert {i for i, r in items.items() if r == "true"} == STS_REVERSED
     block = ts[ts.index("NASA_TLX"):ts.index("TLX_INTRO")]
     assert tuple(re.findall(r'id: "(\w+)"', block)) == TLX_ITEMS
+
+
+def test_item_wording_is_table_1_of_the_paper():
+    ts = (ROOT / "hmi/src/study/questionnaires.ts").read_text(encoding="utf-8")
+    assert re.findall(r'id: "sts\d", text: "(.*?)"', ts) == [
+        "I trust the automation in this situation.",
+        "I would have performed better than the automated vehicle in this situation.",
+        "In this situation, the automated vehicle performs well enough for me to engage in other activities "
+        "(such as reading).",
+        "The situation was risky.",
+        "The automated vehicle made an unsafe judgement in this situation.",
+        "The automated vehicle reacted appropriately to the environment."]
+
+
+def replay(ex, pid, clip, complete):
+    """Put an earlier playback with one press at 14 s before the recorded one."""
+    first = min(e["seq"] for e in ex["events"] if e["pid"] == pid and e["data"]["clip"] == clip)
+    for k, typ in enumerate(["clip_start", "takeover"] + ["clip_end"] * complete):
+        ex["events"].append({"pid": pid, "seq": first - 0.9 + k / 10, "type": typ, "data": {"clip": clip, "t_clip": 14.0}})
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_replayed_clip_keeps_trust_but_not_behaviour(complete):
+    ex = simulate(7, DESIGN, EVENTS)
+    replay(ex, "SIM-01", "scene-0057", complete)
+    t = score_export(ex, DESIGN, EVENTS)
+    clip = t["clips"][(t["clips"].pid == "SIM-01") & (t["clips"]["clip"] == "scene-0057")].iloc[0]
+    assert clip.replayed and clip.excluded == ""
+    assert len(t["trust"]) == 42 and t["trust"].replayed.sum() == 1
+    for name in ("events", "presses"):
+        assert "scene-0057" not in set(t[name][t[name].pid == "SIM-01"]["clip"])
+    m = models(t)
+    assert m["trust"]["n_obs"] == 42 and m["trust_no_replay"]["n_obs"] == 41
+    assert "Sensitivity: without clips" in report(t, m)
+
+
+def test_first_complete_playback_decides_the_exclusion():
+    ex = simulate(1, DESIGN, EVENTS)
+    spoil(ex, "SIM-01", ["scene-0057"], "hidden")  # the later playback has the hidden tab
+    replay(ex, "SIM-01", "scene-0057", True)
+    c = score_export(ex, DESIGN, EVENTS)["clips"].set_index("clip")
+    assert c.loc["scene-0057"].excluded == ""
+
+
+def test_kenward_roger_is_the_exact_f_test_in_balanced_data():
+    """Balanced within-participant factors: KR must equal least squares with participant dummies."""
+    import statsmodels.api as sm
+    t = score_export(simulate(18, DESIGN, EVENTS, seed=5, tlx_participant_sd=20), DESIGN, EVENTS)["tlx"]
+    X = design_matrix(t)
+    m = fit_lmm(t.tlx, X, t.pid)
+    assert m["sd_participant"] > 1
+    D = np.column_stack([X.drop(columns="Intercept"), pd.get_dummies(t.pid).to_numpy(float)])
+    f = sm.OLS(t.tlx.to_numpy(float), D).fit().f_test(np.eye(D.shape[1])[:2])
+    kr = m["tests"]["SAT"]
+    assert kr["ddf"] == pytest.approx(33, abs=0.01)
+    assert (kr["F"], kr["p"]) == pytest.approx((float(f.fvalue), float(f.pvalue)), rel=1e-3)
+
+
+def test_rm_anova():
+    from statsmodels.stats.anova import AnovaRM
+    t = score_export(simulate(18, DESIGN, EVENTS, seed=5), DESIGN, EVENTS)["tlx"]
+    a = rm_anova(t, "tlx")
+    assert a["F"] == pytest.approx(AnovaRM(t, "tlx", "pid", ["sat"]).fit().anova_table["F Value"].iloc[0])
+    assert 0.5 <= a["eps"] <= 1 and a["ddf"] == pytest.approx(17 * a["df"])
 
 
 def test_sts_score_reverses_three_items():

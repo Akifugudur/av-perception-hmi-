@@ -1,4 +1,4 @@
-"""Preregistered analysis of the study export (study/preregistration.md, sections 5-7).
+"""Preregistered analysis of the study export (study/preregistration.md, v2, section 7).
 
   curl -H "Authorization: Bearer $STUDY_EXPORT_TOKEN" http://<host>:8090/api/export > data/study/export.json
   python tools/study_analysis.py data/study/export.json --out data/study/results
@@ -7,27 +7,12 @@
 Writes report.md and the scored tables (trust.csv, events.csv, presses.csv, tlx.csv,
 clips.csv). Keep participant data in data/, which git ignores.
 
-Fixed by the preregistration: unfinished sessions are not analysed; a clip is excluded
-when the tab was hidden during playback or playback did not reach the end; a participant
-is excluded when more than 2 of 6 clips are excluded; the response windows (read from
-study/analysis_prereg_checks.json, not recomputed); RT only for a press in the window;
-the three model formulas; error types descriptive only.
-
-Not fixed there, chosen here before any data:
-
-* SAT is a factor (L2-L1, L3-L1), not a linear trend. Factors are centred, so every
-  coefficient is an average over the other factor, not a simple effect.
-* position = block position (1-3), linear and centred.
-* Linear models: REML (statsmodels MixedLM). Logistic model: maximum likelihood with
-  Gauss-Hermite quadrature (statsmodels has no frequentist mixed logit). Wald tests and
-  95% CIs. Simulated with N = 18 and no SAT effect (600 runs), the SAT tests are positive
-  in 4-5% of the runs for trust and behaviour, but in about 8% for NASA-TLX: read a TLX
-  p value just below .05 with care.
-* A page reload during a clip plays it again from the start, and the app has not sent
-  the interrupted playback yet. The last complete playback is scored; the report
-  counts the reloads.
-* NASA-TLX is kept for a block with an excluded clip. "performance" is not flipped: its
-  scale already runs from Perfect (0) to Failure (100).
+Every rule here (exclusions, replayed clips, coding, estimation, tests) is stated in the
+preregistration. In short: trust is confirmatory (H1 = SAT, H2 = SAT x reliability);
+workload and behaviour are exploratory; error types are descriptive only. Linear models:
+REML with Kenward-Roger F tests. Logistic model: maximum likelihood with Gauss-Hermite
+quadrature and Wald tests. Response windows are read from
+study/analysis_prereg_checks.json, not recomputed.
 """
 from __future__ import annotations
 
@@ -102,10 +87,11 @@ def score_export(export: dict, design: dict, clip_events: dict[str, list[Event]]
             for clip, cls in blk["clips"]:
                 plays = playbacks(evs.get(pid, []), clip)
                 done = [p for p in plays if p["complete"]]
-                why = "playback not complete" if not done else "tab hidden" if done[-1]["hidden"] else ""
+                first = done[0] if done else None  # the first complete playback counts
+                why = "playback not complete" if not first else "tab hidden" if first["hidden"] else ""
                 rows.append({"pid": pid, "clip": clip, "reliability": cls, "sat": blk["sat"],
-                             "position": blk["position"], "excluded": why,
-                             "_presses": done[-1]["presses"] if done else [], "_block": blk["position"]})
+                             "position": blk["position"], "excluded": why, "replayed": len(plays) > 1,
+                             "_presses": first["presses"] if first else [], "_block": blk["position"]})
         n_out = sum(bool(r["excluded"]) for r in rows)
         out = n_out > MAX_EXCLUDED_CLIPS
         people.append({"pid": pid, "rotation": s["rotation"], "excluded_clips": n_out, "excluded": out,
@@ -120,7 +106,9 @@ def score_export(export: dict, design: dict, clip_events: dict[str, list[Event]]
             base = {k: r[k] for k in ("pid", "clip", "reliability", "sat", "position")}
             answers = qs.get((pid, "sts_ad", r["_block"], r["clip"]))
             if answers and all(i in answers for i in STS_ITEMS):
-                trust.append({**base, "trust": sts_score(answers)})
+                trust.append({**base, "replayed": r["replayed"], "trust": sts_score(answers)})
+            if r["replayed"]:  # seen more than once: no behaviour score
+                continue
             sc = score_clip(r["clip"], clip_events[r["clip"]], r["_presses"])
             presses.append({**base, **sc.presses})
             events += [{**base, "event": x.event.id, "type": x.event.type,
@@ -157,22 +145,64 @@ def _wald(b: np.ndarray, cov: np.ndarray, idx: list[int]) -> dict:
     return {"chi2": chi2, "df": len(idx), "p": float(stats.chi2.sf(chi2, len(idx)))}
 
 
-def _result(names: list[str], b, cov, sd_group: float, sd_resid: float | None, n: int, notes: list[str]) -> dict:
+def kenward_roger(X: np.ndarray, groups: np.ndarray, var_u: float, var_e: float) -> tuple:
+    """Kenward & Roger (1997) for a random-intercept model, V = var_u ZZ' + var_e I.
+
+    Returns the adjusted covariance of the fixed effects and ``test(b, idx)``, the
+    adjusted F test that the coefficients ``idx`` are zero.
+    """
+    g = pd.factorize(groups)[0]
+    G = [(g[:, None] == g[None, :]).astype(float), np.eye(len(g))]
+    Vi = np.linalg.inv(var_u * G[0] + var_e * G[1])
+    ViX = Vi @ X
+    Phi = np.linalg.inv(X.T @ ViX)
+    ViG = [Vi @ Gi for Gi in G]
+    P = [-ViX.T @ Gi @ ViX for Gi in G]
+    Q = [[ViX.T @ G[i] @ Vi @ G[j] @ ViX for j in (0, 1)] for i in (0, 1)]
+    info = np.array([[np.sum(ViG[i] * ViG[j].T) - 2 * np.trace(Phi @ Q[i][j]) + np.trace(Phi @ P[i] @ Phi @ P[j])
+                      for j in (0, 1)] for i in (0, 1)]) / 2
+    W = np.linalg.inv(info)
+    inner = sum(W[i, j] * (Q[i][j] - P[i] @ Phi @ P[j]) for i in (0, 1) for j in (0, 1))
+    adj = Phi + 2 * Phi @ inner @ Phi
+
+    def test(b: np.ndarray, idx: list[int]) -> dict:
+        q, L = len(idx), np.eye(X.shape[1])[idx]
+        T = L.T @ np.linalg.solve(L @ Phi @ L.T, L) @ Phi
+        M = [T @ Pi @ Phi for Pi in P]
+        a1 = sum(W[i, j] * np.trace(M[i]) * np.trace(M[j]) for i in (0, 1) for j in (0, 1))
+        a2 = sum(W[i, j] * np.trace(M[i] @ M[j]) for i in (0, 1) for j in (0, 1))
+        B = (a1 + 6 * a2) / (2 * q)
+        c = ((q + 1) * a1 - (q + 4) * a2) / ((q + 2) * a2)
+        d = 3 * q + 2 * (1 - c)
+        E = 1 / (1 - a2 / q)
+        var = 2 / q * (1 + c / d * B) / ((1 - (q - c) / d * B) ** 2 * (1 - (q + 2 - c) / d * B))
+        ddf = 4 + (q + 2) / (q * var / (2 * E * E) - 1)
+        scale = 1.0 if q == 1 else ddf / (E * (ddf - 2))  # exactly 1 in theory for q = 1
+        F = float(scale / q * b[idx] @ np.linalg.solve(adj[np.ix_(idx, idx)], b[idx]))
+        return {"F": F, "df": q, "ddf": float(ddf), "p": float(stats.f.sf(F, q, ddf))}
+
+    return adj, test
+
+
+def _result(names: list[str], b, cov, sd_group: float, sd_resid: float | None, n: int, notes: list[str],
+            kr_test=None) -> dict:
     b, cov = np.asarray(b, float), np.asarray(cov, float)
     se = np.sqrt(np.diag(cov))
-    z = stats.norm.ppf(0.975)
+    joint = kr_test or (lambda b, idx: _wald(b, cov, idx))
+    single = [joint(b, [i]) for i in range(len(b))]
+    z = [stats.t.ppf(0.975, s["ddf"]) if kr_test else stats.norm.ppf(0.975) for s in single]
     sat = [i for i, c in enumerate(names) if c.startswith("SAT")]
     inter = [i for i, c in enumerate(names) if " x " in c]
-    tests = {"SAT": _wald(b, cov, sat)}
+    tests = {"SAT": joint(b, sat)}
     if inter:
-        tests["SAT x " + names[inter[0]].split(" x ")[1]] = _wald(b, cov, inter)
-    return {"coef": {c: {"b": b[i], "se": se[i], "lo": b[i] - z * se[i], "hi": b[i] + z * se[i],
-                         "p": float(2 * stats.norm.sf(abs(b[i] / se[i])))} for i, c in enumerate(names)},
+        tests["SAT x " + names[inter[0]].split(" x ")[1]] = joint(b, inter)
+    return {"coef": {c: {"b": b[i], "se": se[i], "lo": b[i] - z[i] * se[i], "hi": b[i] + z[i] * se[i],
+                         "p": single[i]["p"]} for i, c in enumerate(names)},
             "tests": tests, "sd_participant": sd_group, "sd_residual": sd_resid, "n_obs": n, "notes": notes}
 
 
 def fit_lmm(y: pd.Series, X: pd.DataFrame, groups: pd.Series) -> dict:
-    """Linear model with a random participant intercept, REML."""
+    """Linear model with a random participant intercept: REML, Kenward-Roger tests and CIs."""
     from statsmodels.regression.mixed_linear_model import MixedLM
     notes = []
     with warnings.catch_warnings(record=True) as caught:
@@ -183,9 +213,27 @@ def fit_lmm(y: pd.Series, X: pd.DataFrame, groups: pd.Series) -> dict:
     var_u = float(np.asarray(m.cov_re)[0, 0])
     if var_u < 1e-6 or any("boundary" in str(w.message) for w in caught):
         notes.append("participant variance estimated at (almost) zero")
-    k = X.shape[1]
-    return _result(list(X.columns), np.asarray(m.fe_params), np.asarray(m.cov_params())[:k, :k],
-                   math.sqrt(max(var_u, 0)), math.sqrt(m.scale), len(y), notes)
+    cov, test = kenward_roger(X.to_numpy(), groups.to_numpy(), max(var_u, 0.0), m.scale)
+    return _result(list(X.columns), np.asarray(m.fe_params), cov,
+                   math.sqrt(max(var_u, 0)), math.sqrt(m.scale), len(y), notes, test)
+
+
+def rm_anova(df: pd.DataFrame, y: str) -> dict:
+    """One-way repeated-measures ANOVA over the 3 SAT levels, Greenhouse-Geisser df."""
+    w = df.pivot(index="pid", columns="sat", values=y).dropna()
+    n = len(w)
+    if n < MIN_PARTICIPANTS:
+        return {"error": f"not computed: {n} participants with all three blocks"}
+    Y = w.to_numpy(float)
+    k = Y.shape[1]
+    res = Y - Y.mean(axis=1, keepdims=True) - Y.mean(axis=0) + Y.mean()
+    ms = n * ((Y.mean(axis=0) - Y.mean()) ** 2).sum() / (k - 1)
+    F = ms / ((res ** 2).sum() / ((k - 1) * (n - 1)))
+    C = np.eye(k) - 1 / k
+    S = C @ np.cov(Y.T) @ C
+    eps = float(np.trace(S) ** 2 / ((k - 1) * np.sum(S * S)))
+    df1, df2 = eps * (k - 1), eps * (k - 1) * (n - 1)
+    return {"n": n, "F": float(F), "eps": eps, "df": df1, "ddf": df2, "p": float(stats.f.sf(F, df1, df2))}
 
 
 def _hessian(f, x: np.ndarray, h: float = 1e-4) -> np.ndarray:
@@ -249,6 +297,12 @@ def models(t: dict) -> dict:
             out[name] = fit(df[y], design_matrix(df, *factor), df.pid)
         except (ValueError, np.linalg.LinAlgError) as e:
             out[name] = {"error": f"not fitted: {e}"}
+    if len(t["trust"]) and t["trust"].replayed.any():
+        once = t["trust"][~t["trust"].replayed]
+        out["trust_no_replay"] = fit_lmm(once.trust, design_matrix(once, *jobs["trust"][2]), once.pid) \
+            if once.pid.nunique() >= MIN_PARTICIPANTS else {"error": "not fitted: too few participants"}
+    if len(t["tlx"]):
+        out["tlx_anova"] = rm_anova(t["tlx"], "tlx")
     return out
 
 
@@ -279,7 +333,9 @@ def model_md(m: dict, logistic: bool = False) -> list[str]:
             size = "" if c == "Intercept" else "{:.2f} [{:.2f}, {:.2f}]".format(*(r[k] / sd for k in ("b", "lo", "hi")))
         rows.append([c, f"{r['b']:.2f}", f"[{r['lo']:.2f}, {r['hi']:.2f}]", p_text(r["p"]), size])
     L = table(["Term", "b", "95% CI", "p", "odds ratio" if logistic else "d (b / total SD)"], rows)
-    L += [f"- Joint test {k}: χ²({t['df']}) = {t['chi2']:.2f}, p = {p_text(t['p'])}" for k, t in m["tests"].items()]
+    L += [f"- Joint test {k}: " + (f"F({t['df']}, {t['ddf']:.1f}) = {t['F']:.2f}" if "F" in t else
+                                   f"χ²({t['df']}) = {t['chi2']:.2f}") + f", p = {p_text(t['p'])}"
+          for k, t in m["tests"].items()]
     L.append(f"- {m['n_obs']} observations, participant SD {m['sd_participant']:.2f}"
              + ("" if logistic else f", residual SD {m['sd_residual']:.2f}"))
     return L + [f"- Note: {n}" for n in m["notes"]] + [""]
@@ -301,18 +357,23 @@ def report(t: dict, m: dict, simulated: bool = False) -> str:
     own = clips[clips.pid.isin(kept.pid)]
     for why, n in own[own.excluded != ""].excluded.value_counts().items():
         L.append(f"- Clips excluded, {why}: {n}")
+    L.append(f"- Clips played more than once (no behaviour score): {own.replayed.sum()}")
     L.append(f"- Page reloads: {kept.reloads.sum()} by {(kept.reloads > 0).sum()} participants")
     if "age" in kept:
         L.append(f"- Age {mean_sd(kept.age)}; " + "; ".join(
             f"{c.replace('_', ' ')}: " + ", ".join(f"{k} {n}" for k, n in kept[c].value_counts().items())
             for c in ("gender", "km_per_year", "adas_experience", "automated_driving_experience") if c in kept))
     sats = (1, 2, 3)
-    L += ["", "## Trust (STS-AD, 1-7, higher = more trust)", "", "Mean (SD) per cell.", ""]
+    L += ["", "## Trust (STS-AD, 1-7, higher = more trust): confirmatory", "",
+          "H1 = joint test SAT. H2 = joint test SAT x reliability; the predicted direction is L3-L1 x "
+          "reliable-limited > 0. alpha = .05.", "", "Mean (SD) per cell.", ""]
     tr = t["trust"]
     L += table(["Clip", "L1", "L2", "L3"], [[rel] + [mean_sd(tr[(tr.reliability == rel) & (tr.sat == s)].trust) for s in sats]
                                              for rel in ("reliable", "limited")])
     L += ["`trust ~ sat * reliability + position + (1 | participant)`", ""] + model_md(m["trust"])
-    L += ["## Takeover behaviour", "", "Share of events with a Space press, and median RT over the participants' medians.", ""]
+    if "trust_no_replay" in m:
+        L += ["Sensitivity: without clips that were played more than once.", ""] + model_md(m["trust_no_replay"])
+    L += ["## Takeover behaviour: exploratory", "", "Share of events with a Space press, and median RT over the participants' medians.", ""]
     rows = []
     for typ in EVENT_TYPES:
         for s in sats:
@@ -328,22 +389,28 @@ def report(t: dict, m: dict, simulated: bool = False) -> str:
           + ", ".join(f"L{s} {pr[pr.sat == s].unprompted_takeover.mean():.2f}" for s in sats), ""]
     L += ["`responded ~ sat * event_class + position + (1 | participant)` (logit)", ""] + model_md(m["behaviour"], True)
     tl = t["tlx"]
-    L += ["## Workload (NASA-TLX raw, 0-100)", ""]
+    L += ["## Workload (NASA-TLX raw, 0-100): exploratory", ""]
     L += table(["Scale", "L1", "L2", "L3"], [[c] + [mean_sd(tl[tl.sat == s][c]) for s in sats] for c in ("tlx",) + TLX_ITEMS])
     L += ["`tlx ~ sat + position + (1 | participant)`", ""] + model_md(m["tlx"])
+    an = m.get("tlx_anova", {"error": "not computed"})
+    L += ["Sensitivity, repeated-measures ANOVA over SAT, Greenhouse-Geisser: " + (an["error"] if "error" in an else
+          f"F({an['df']:.2f}, {an['ddf']:.1f}) = {an['F']:.2f}, p = {p_text(an['p'])}, epsilon = {an['eps']:.2f}, "
+          f"n = {an['n']}"), ""]
     return "\n".join(L)
 
 
 # --- simulated export -------------------------------------------------------------------
 
 def simulate(n: int, design: dict, clip_events: dict[str, list[Event]], seed: int = 1, *, trust_reliability: float = 1.0,
-             trust_sat: float = 0.0, press_error: float = 1.5, press_correct: float = -1.5) -> dict:
+             trust_sat: float = 0.0, press_error: float = 1.5, press_correct: float = -1.5,
+             tlx_participant_sd: float = 10.0) -> dict:
     """A made-up export in the backend's format. Effects are inputs, not expectations."""
     rng = random.Random(seed)
     ex: dict = {"exported": "simulated", "sessions": [], "questionnaires": [], "events": []}
     clamp = lambda v, lo, hi: max(lo, min(hi, round(v)))  # noqa: E731
     for k in range(n):
         pid, u, v, seq = f"SIM-{k + 1:02d}", rng.gauss(0, 0.6), rng.gauss(0, 0.8), 0
+        w = rng.gauss(0, tlx_participant_sd)
         ex["sessions"].append({"n": k + 1, "pid": pid, "rotation": k % 3, "completed": "simulated", "demographics": {
             "age": rng.randint(20, 60), "gender": rng.choice(["female", "male"]), "licence_years": 5}})
         for blk in rotation_plan(design, k % 3):
@@ -361,7 +428,7 @@ def simulate(n: int, design: dict, clip_events: dict[str, list[Event]], seed: in
                     seq += 1
                     ex["events"].append({"pid": pid, "seq": seq, "type": typ, "data": {"clip": clip, "t_clip": t}})
             ex["questionnaires"].append({"pid": pid, "kind": "nasa_tlx", "block": blk["position"], "clip": "",
-                                         "answers": {i: clamp(rng.gauss(35, 15) / 5, 0, 20) * 5 for i in TLX_ITEMS}})
+                                         "answers": {i: clamp(rng.gauss(35 + w, 15) / 5, 0, 20) * 5 for i in TLX_ITEMS}})
     return ex
 
 

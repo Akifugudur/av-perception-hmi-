@@ -9,7 +9,7 @@
  * item 2, "good enough" in item 3); the paper's wording is used. No translation.
  */
 
-export const STUDY_VERSION = "study-v2";
+export const STUDY_VERSION = "study-v3";
 
 /** Shown before the practice clip and before every clip, verbatim (preregistration §5). */
 export const SPACE_INSTRUCTION = "Press SPACE whenever you would take over control of the car.";

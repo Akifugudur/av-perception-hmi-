@@ -158,8 +158,8 @@ export default function StudyApp() {
         <div className="study-page">
           <h1>Instructions</h1>
           <p>You will watch short clips filmed from the front of an automated car. Next to the video, a display shows
-            what the car detects and what it is doing: <b>Cruise</b> (keeping speed), <b>Caution</b> (ready to brake) or
-            <b> Brake</b>. The amount of information on the display changes between blocks.</p>
+            what the car detects and what it is doing: <b>Cruise</b> (driving normally), <b>Stopped</b>{" "}
+            (standing still), <b>Caution</b> (ready to brake) or <b>Brake</b> (braking, or holding the brake). The amount of information on the display changes between blocks.</p>
           <p className="study-instruction">{SPACE_INSTRUCTION}</p>
           <p>Imagine you are sitting in the driver's seat. You cannot actually steer: the key press only records the
             moments when you would take over. You can press it as often as you like, or not at all.</p>

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import sys
 from pathlib import Path
@@ -32,12 +33,22 @@ from av_perception.core.confidence import PlattCalibrator
 from av_perception.core.decision import DecisionConfig, DecisionStabilizer, decide
 
 
+def ego_speeds(ts: list[float], xy: list[tuple[float, float]], half_s: float = 0.5) -> list[float]:
+    """Speed of the car (m/s) at every frame from its recorded positions, over +-half_s."""
+    out = []
+    for t in ts:
+        near = [i for i, u in enumerate(ts) if abs(u - t) <= half_s]
+        a, b = near[0], near[-1]
+        out.append(math.dist(xy[a], xy[b]) / (ts[b] - ts[a]) if b > a else 0.0)
+    return out
+
+
 def replay(ns: NuScenesLite, scene: str, frames: list[dict], cal: PlattCalibrator,
            image_dir: str | None = None) -> dict:
     """The HMI view of one scene: tracks and held decision per camera frame."""
     cfg = DecisionConfig()
     stabilizer = DecisionStabilizer()
-    out, ts = [], []
+    out, ts, xy = [], [], []
     for i, (sd, _, tracks) in enumerate(replay_tracks(ns, scene, frames)):
         t = sd["timestamp"] * 1e-6
         states = to_states(tracks, cal)
@@ -51,6 +62,11 @@ def replay(ns: NuScenesLite, scene: str, frames: list[dict], cal: PlattCalibrato
             frame["source_file"] = sd["filename"]
         out.append(frame)
         ts.append(t)
+        xy.append(tuple(ns.get("ego_pose", sd["ego_pose_token"])["translation"][:2]))
+    # Display only: the HMI must not say "driving" while the car stands still. The
+    # decision does not use the car's own speed.
+    for frame, v in zip(out, ego_speeds(ts, xy)):
+        frame["ego_speed_mps"] = round(v, 2)
     fps = round((len(ts) - 1) / (ts[-1] - ts[0])) if len(ts) > 1 else 10
     return {"width": 1600, "height": 900, "fps": fps, "source": f"nuScenes {scene} replay",
             "frames": out}

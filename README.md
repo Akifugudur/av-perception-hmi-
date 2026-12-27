@@ -13,12 +13,12 @@ why it is acting and what it expects to happen next. It does this at the three
 This is the working prototype for my MSc thesis on transparent HMIs and trust
 calibration in automated driving.
 
-![HMI replaying nuScenes scene-0553 (Boston): cruise at a red light, caution and brake while pedestrians cross ahead, then easing off back to cruise, SAT level 3](docs/hmi-replay-nuscenes.gif)
+![HMI replaying nuScenes scene-0553 (Boston): stopped at a red light, caution and brake while pedestrians cross ahead, then easing off, SAT level 3](docs/hmi-replay-nuscenes.gif)
 
 *nuScenes scene-0553, 13 s at half frame rate: waiting at a crosswalk while people
 cross. Real camera, LiDAR and YOLO11n detections, run through the same tracker,
 calibrated confidence, decision and 1 s alert hold as the ROS nodes. Note the
-"Easing off · now cruise" line when the last pedestrian has left the path.*
+"Easing off · waiting" line when the last pedestrian has left the path.*
 
 ## What it does
 
@@ -46,7 +46,7 @@ flowchart LR
 
 | SAT level | Question it answers | Shown |
 |---|---|---|
-| **1: Perception** | *What does it see, what is it doing?* | Boxes and labels, the action (Cruise / Caution / Brake) |
+| **1: Perception** | *What does it see, what is it doing?* | Boxes and labels, the action (Cruise / Caution / Brake; "Stopped" instead of Cruise while the car stands still) |
 | **2: Comprehension** | *Why?* | Distance per object, a plain-language list of reasons, probability of each action |
 | **3: Projection** | *What happens next?* | Time to collision, gap after 2 s, bird's-eye view with predicted positions |
 

@@ -13,7 +13,7 @@ interface ReplayFile {
   height: number;
   fps: number;
   source?: string;
-  frames: { tracks: TrackedObject[]; decision: Decision; image: string }[];
+  frames: { tracks: TrackedObject[]; decision: Decision; image: string; ego_speed_mps?: number }[];
 }
 
 interface LoadedClip {
@@ -133,7 +133,7 @@ export function useClipPlayer(clip: string) {
           last = now;
           shown = i;
           setFrame({ imageUrl: null, bitmap: decoded.get(i) ?? undefined, width: replay.width, height: replay.height,
-                     tracks: f.tracks, decision: f.decision, caption: replay.source, index: i, total: n });
+                     tracks: f.tracks, decision: f.decision, egoSpeedMps: f.ego_speed_mps, caption: replay.source, index: i, total: n });
         }
         if (shown === n - 1) return;
         void decodeFrom(Math.max(shown + 1, due));

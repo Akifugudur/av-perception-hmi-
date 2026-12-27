@@ -62,6 +62,7 @@ export interface Frame {
   height: number;
   tracks: TrackedObject[];
   decision: Decision | null;
+  egoSpeedMps?: number; // the car's own speed; replays only
   caption?: string; // where a replayed frame comes from, e.g. "nuScenes scene-0553 replay"
   index?: number; // replay frame index (demo mode only)
   total?: number; // replay length in frames

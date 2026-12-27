@@ -1,4 +1,4 @@
-import { ACTION_TEXT, actionVar, certaintyWord, pct } from "../format";
+import { actionText, actionVar, certaintyWord, isStanding, pct } from "../format";
 import { Action, Frame, SatLevel } from "../types";
 import { BirdsEye } from "./BirdsEye";
 
@@ -8,7 +8,7 @@ interface Props {
   showConfidence: boolean;
 }
 
-function ActionIcon({ action }: { action: Action }) {
+function ActionIcon({ action, standing }: { action: Action; standing: boolean }) {
   if (action === "BRAKE")
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z" fill="currentColor" /></svg>
@@ -16,6 +16,10 @@ function ActionIcon({ action }: { action: Action }) {
   if (action === "CAUTION")
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2zm1 15h-2v2h2v-2zm0-7h-2v5h2v-5z" fill="currentColor" /></svg>
+    );
+  if (standing)
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor" /></svg>
     );
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 13h5v8h6v-8h5z" fill="currentColor" /></svg>
@@ -41,22 +45,26 @@ export function DecisionPanel({ frame, sat, showConfidence }: Props) {
       </aside>
     );
   }
-  const color = actionVar(d.action);
-  const text = ACTION_TEXT[d.action];
+  const standing = isStanding(frame.egoSpeedMps);
+  const text = actionText(d.action, standing);
+  const color = standing && d.action === "CRUISE" ? "var(--muted)" : actionVar(d.action);
   // The alert level is being held although this frame alone says less (hysteresis).
   // Say so, otherwise "Brake" next to "Very unsure 5%" reads as a contradiction.
   const held = d.raw_action !== undefined && d.raw_action !== d.action;
+  const eased = actionText(d.raw_action ?? d.action, standing);
+  // "now stopped" would say that the car has only just stopped
+  const easedTo = standing && d.raw_action === "CRUISE" ? eased.sub.toLowerCase() : `now ${eased.title.toLowerCase()}`;
 
   return (
     <aside className="panel">
       {/* SAT L1: what the vehicle is doing */}
       <section className="card action" style={{ borderColor: color }} aria-live="polite">
         <div className="action-head" style={{ color }}>
-          <ActionIcon action={d.action} />
+          <ActionIcon action={d.action} standing={standing} />
           <div>
             <div className="action-title">{text.title}</div>
             <div className="action-sub">
-              {held ? `Easing off · now ${ACTION_TEXT[d.raw_action!].title.toLowerCase()}` : text.sub}
+              {held ? `Easing off · ${easedTo}` : text.sub}
             </div>
           </div>
         </div>
@@ -80,7 +88,7 @@ export function DecisionPanel({ frame, sat, showConfidence }: Props) {
           </ul>
           {showConfidence && (
             <div className="bars">
-              <Bar label="Cruise" p={d.p_cruise} color="var(--cruise)" />
+              <Bar label={actionText("CRUISE", standing).title} p={d.p_cruise} color={standing ? "var(--muted)" : "var(--cruise)"} />
               <Bar label="Caution" p={d.p_caution} color="var(--caution)" />
               <Bar label="Brake" p={d.p_brake} color="var(--brake)" />
             </div>

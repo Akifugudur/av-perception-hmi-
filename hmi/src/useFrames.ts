@@ -94,7 +94,7 @@ interface DemoFile {
   fps: number;
   source?: string;
   // image: camera frame path relative to the HMI base URL (recorded replays only)
-  frames: { tracks: TrackedObjectArray["objects"]; decision: Decision; image?: string }[];
+  frames: { tracks: TrackedObjectArray["objects"]; decision: Decision; image?: string; ego_speed_mps?: number }[];
 }
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
@@ -126,7 +126,7 @@ export function useDemoFrames(file: string | null, paused: boolean, startFrame =
       const next = once && idx.current >= n - 1 ? undefined : demo.frames[(idx.current + 1) % n].image;
       if (next) new Image().src = asset(next); // preload, so playback does not blank
       setFrame({ imageUrl: f.image ? asset(f.image) : null, width: demo.width, height: demo.height,
-                 tracks: f.tracks, decision: f.decision, caption: demo.source,
+                 tracks: f.tracks, decision: f.decision, egoSpeedMps: f.ego_speed_mps, caption: demo.source,
                  index: idx.current % n, total: n });
     };
     show(); // render immediately, also when starting paused

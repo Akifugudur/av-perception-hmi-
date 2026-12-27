@@ -1,15 +1,28 @@
 # Preregistration: transparent AV HMI, trust and takeover behaviour
 
-**Version 3, 2026-12-25.** This version replaces version 2 (2026-12-25, tag `prereg-v2`) and
-version 1 (2026-12-10, tag `prereg-v1`) before any data collection: no pilot or main-study
-participant has taken part. Frozen with git tag `prereg-v3`. Changes after this tag are
-listed under "Deviations" with a date and a reason.
+**Version 4, 2026-12-27.** This version replaces version 3 (2026-12-25, tag `prereg-v3`),
+version 2 (2026-12-25, tag `prereg-v2`) and version 1 (2026-12-10, tag `prereg-v1`) before
+any data collection: no pilot or main-study participant has taken part. Frozen with git tag
+`prereg-v4`. Changes after this tag are listed under "Deviations" with a date and a reason.
 
 **Planned dates:** pilot (2-3 people) by 6-8 January 2027, main study 9-25 January 2027.
 Neither starts before the university has answered the ethics question. Pilot data are not
 part of the analysed sample.
 
-**Changes from version 2** (only the trust hypotheses, section 7):
+**Changes from version 3** (only the display wording; clips, decisions, alert times, events,
+windows, questionnaires and analysis are unchanged):
+
+1. While the car stands still (recorded speed below 0.3 m/s), the display says "Stopped /
+   Waiting" with a grey symbol instead of "Cruise / Keeping speed", and "Brake / Holding the
+   brake" instead of "Brake / Braking for obstacle". Reason: the car stands still during the
+   whole clip scene-0553 and at the start of scene-0014, scene-0074 and the practice clip,
+   so the old text was wrong. This affected mainly reliable clips and could have lowered
+   trust in them.
+2. "Cruise" while driving now says "Driving normally" instead of "Keeping speed", because
+   the car also slows down and speeds up during these moments.
+3. The instruction page explains "Stopped". The Space instruction is unchanged.
+
+**Changes from version 2 to version 3** (only the trust hypotheses, section 7):
 
 1. H2 is now one contrast with 1 df (trust separation at L3 minus L1), two-sided, with a
    required direction. In version 2 it was the joint interaction test with 2 df.
@@ -131,7 +144,7 @@ Repeated presses in one window count once for "responded".
 
 ## 7. Analysis plan
 
-The analysis is `tools/study_analysis.py` as of tag `prereg-v3`.
+The analysis is `tools/study_analysis.py` as of tag `prereg-v4`.
 
 **Primary: trust** (STS-AD, one score per clip):
 `trust ~ sat * reliability + position + (1 | participant)`
@@ -247,4 +260,4 @@ questionnaires inside the app. Export only with a server token.
 
 ## Deviations
 
-None (version 3, 2026-12-25).
+None (version 4, 2026-12-27).
